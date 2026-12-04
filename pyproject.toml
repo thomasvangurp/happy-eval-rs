@@ -1,0 +1,31 @@
+[build-system]
+requires = ["maturin>=1.7,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "happy-eval"
+dynamic = ["version"]
+description = "Fast, dependency-free pure-Rust replacement for hap.py and rtg vcfeval variant benchmarking"
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "Thomas van Gurp" }]
+requires-python = ">=3.8"
+keywords = ["bioinformatics", "vcf", "genomics", "benchmarking", "giab", "happy", "vcfeval"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Rust",
+    "Topic :: Scientific/Engineering :: Bio-Informatics",
+]
+
+[project.urls]
+Homepage = "https://github.com/thomasvangurp/happy-eval-rs"
+Repository = "https://github.com/thomasvangurp/happy-eval-rs"
+Documentation = "https://thomasvangurp.github.io/happy-eval-rs/"
+Issues = "https://github.com/thomasvangurp/happy-eval-rs/issues"
+
+[tool.maturin]
+bindings = "bin"
+strip = true
+locked = true

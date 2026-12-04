@@ -9,10 +9,11 @@ A single static binary replacement for `hap.py` + `rtg vcfeval` — no Python 2,
 [![Release](https://img.shields.io/github/v/release/thomasvangurp/happy-eval-rs?style=flat-square&logo=github&color=ea580c)](https://github.com/thomasvangurp/happy-eval-rs/releases/latest)
 [![Crates.io](https://img.shields.io/crates/v/happy-eval?style=flat-square&logo=rust&color=ea580c)](https://crates.io/crates/happy-eval)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
+[![Docs](https://img.shields.io/badge/docs-GitHub_Pages-0ea5e9?style=flat-square&logo=materialformkdocs&logoColor=white)](https://thomasvangurp.github.io/happy-eval-rs/)
 [![MultiQC](https://img.shields.io/badge/MultiQC_v1.35-verified-10b981?style=flat-square)](https://multiqc.info/docs/modules/happy/)
 [![Bioconda](https://img.shields.io/badge/Bioconda-PR_%2372835-44a833?style=flat-square&logo=anaconda&logoColor=white)](https://github.com/bioconda/bioconda-recipes/pull/72835)
 
-[Install](#-quick-install) · [Benchmarks](#-benchmarks) · [Accuracy](#-accuracy--parity) · [Usage](#-quick-start) · [CLI Reference](#-cli-reference)
+[Install](#-quick-install) · [Docs](https://thomasvangurp.github.io/happy-eval-rs/) · [Benchmarks](#-benchmarks) · [Accuracy](#-accuracy--parity) · [Usage](#-quick-start) · [CLI Reference](#-cli-reference)
 
 <br/>
 

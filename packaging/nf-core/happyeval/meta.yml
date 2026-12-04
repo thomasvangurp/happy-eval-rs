@@ -1,0 +1,121 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/nf-core/modules/master/modules/meta-schema.json
+name: "happyeval"
+description: Fast, dependency-free pure-Rust drop-in replacement for Illumina hap.py and RTG vcfeval variant benchmarking.
+keywords:
+  - happy
+  - vcfeval
+  - benchmark
+  - haplotype
+  - validation
+  - vcf
+tools:
+  - "happy-eval":
+      description: "Fast, dependency-free pure-Rust replacement for hap.py and rtg vcfeval variant benchmarking"
+      homepage: "https://github.com/thomasvangurp/happy-eval-rs"
+      documentation: "https://thomasvangurp.github.io/happy-eval-rs/"
+      tool_dev_url: "https://github.com/thomasvangurp/happy-eval-rs"
+      licence: ["MIT"]
+      identifier: ""
+input:
+  - - meta:
+        type: map
+        description: |
+          Groovy Map containing sample information
+          e.g. `[ id:'sample1' ]`
+    - query_vcf:
+        type: file
+        description: Query VCF file to benchmark
+        pattern: "*.vcf{,.gz}"
+        ontologies: []
+    - truth_vcf:
+        type: file
+        description: Truth / baseline benchmark VCF file
+        pattern: "*.vcf{,.gz}"
+        ontologies: []
+    - regions_bed:
+        type: file
+        description: Optional target regions BED to restrict evaluation
+        pattern: "*.bed{,.gz}"
+        ontologies: []
+  - - meta2:
+        type: map
+        description: Groovy Map containing FASTA information
+    - fasta:
+        type: file
+        description: Reference genome FASTA file
+        pattern: "*.{fa,fasta}"
+        ontologies: []
+  - - meta3:
+        type: map
+        description: Groovy Map containing FASTA index information
+    - fasta_fai:
+        type: file
+        description: Reference genome FASTA index (.fai)
+        pattern: "*.fai"
+        ontologies: []
+  - - meta4:
+        type: map
+        description: Groovy Map containing high-confidence BED information
+    - false_positives_bed:
+        type: file
+        description: High-confidence (CONF) BED file
+        pattern: "*.bed{,.gz}"
+        ontologies: []
+  - - meta5:
+        type: map
+        description: Groovy Map containing stratification TSV information
+    - stratification_tsv:
+        type: file
+        description: GIAB/GA4GH stratification TSV (name\tbed_path)
+        pattern: "*.tsv"
+        ontologies: []
+  - - meta6:
+        type: map
+        description: Groovy Map containing stratification BED files
+    - stratification_beds:
+        type: file
+        description: Stratification BED files referenced by stratification_tsv
+        pattern: "*.bed{,.gz}"
+        ontologies: []
+output:
+  summary_csv:
+    - - meta:
+          type: map
+          description: Groovy Map containing sample information
+      - "*.summary.csv":
+          type: file
+          description: 18-column GA4GH / MultiQC-compatible summary CSV
+          pattern: "*.summary.csv"
+          ontologies: []
+  extended_csv:
+    - - meta:
+          type: map
+          description: Groovy Map containing sample information
+      - "*.extended.csv":
+          type: file
+          description: 65-column stratified GA4GH metrics CSV
+          pattern: "*.extended.csv"
+          ontologies: []
+  vcf:
+    - - meta:
+          type: map
+          description: Groovy Map containing sample information
+      - "*.vcf.gz":
+          type: file
+          description: Optional BGZF-compressed GA4GH annotated VCF (when --write-vcf is passed)
+          pattern: "*.vcf.gz"
+          ontologies: []
+  versions_happyeval:
+    - - "${task.process}":
+          type: string
+          description: The name of the process
+      - "happy-eval":
+          type: string
+          description: The name of the tool
+      - "happy-eval --version | sed 's/happy-eval //'":
+          type: eval
+          description: The expression to obtain the version of the tool
+authors:
+  - "@thomasvangurp"
+maintainers:
+  - "@thomasvangurp"
