@@ -9,12 +9,13 @@ A single static binary replacement for `hap.py` + `rtg vcfeval` — no Python 2,
 [![Release](https://img.shields.io/github/v/release/thomasvangurp/happy-eval-rs?style=flat-square&logo=github&color=ea580c)](https://github.com/thomasvangurp/happy-eval-rs/releases/latest)
 [![Crates.io](https://img.shields.io/crates/v/happy-eval?style=flat-square&logo=rust&color=ea580c)](https://crates.io/crates/happy-eval)
 [![PyPI](https://img.shields.io/pypi/v/happy-eval?style=flat-square&logo=pypi&logoColor=white&color=3775a9)](https://pypi.org/project/happy-eval/)
+[![GHCR](https://img.shields.io/badge/ghcr.io-amd64_%7C_arm64-2496ed?style=flat-square&logo=docker&logoColor=white)](https://github.com/thomasvangurp/happy-eval-rs/pkgs/container/happy-eval)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
 [![Docs](https://img.shields.io/badge/docs-GitHub_Pages-0ea5e9?style=flat-square&logo=materialformkdocs&logoColor=white)](https://thomasvangurp.github.io/happy-eval-rs/)
 [![MultiQC](https://img.shields.io/badge/MultiQC_v1.35-verified-10b981?style=flat-square)](https://multiqc.info/docs/modules/happy/)
 [![Bioconda](https://img.shields.io/badge/Bioconda-PR_%2372835-44a833?style=flat-square&logo=anaconda&logoColor=white)](https://github.com/bioconda/bioconda-recipes/pull/72835)
 
-[Install](#-quick-install) · [Docs](https://thomasvangurp.github.io/happy-eval-rs/) · [Benchmarks](#-benchmarks) · [Accuracy](#-accuracy--parity) · [Usage](#-quick-start) · [CLI Reference](#-cli-reference)
+[Install](#-quick-install--distribution) · [Docs](https://thomasvangurp.github.io/happy-eval-rs/) · [Benchmarks](#-benchmarks) · [Accuracy](#-accuracy--parity) · [Usage](#-quick-start) · [CLI Reference](#-cli-reference)
 
 <br/>
 
@@ -28,26 +29,17 @@ A single static binary replacement for `hap.py` + `rtg vcfeval` — no Python 2,
 
 ---
 
-## ⚡ Quick Install
+## ⚡ Quick Install & Distribution
 
-```bash
-# Pre-built static binary (Linux x86_64/ARM64 & macOS)
-curl -LsSf https://raw.githubusercontent.com/thomasvangurp/happy-eval-rs/main/install.sh | sh
-
-# PyPI (pre-built manylinux & macOS wheels — no Rust needed)
-pip install happy-eval      # or: uvx happy-eval --version
-
-# Homebrew (macOS & Linux)
-brew install thomasvangurp/tap/happy-eval
-
-# Docker / Singularity / Nextflow (multi-arch linux/amd64 + linux/arm64)
-docker pull ghcr.io/thomasvangurp/happy-eval:0.2.3
-
-# Cargo (Rust 1.85+)
-cargo install happy-eval
-```
-
-> **Bioconda:** Recipe PR [`bioconda/bioconda-recipes#72835`](https://github.com/bioconda/bioconda-recipes/pull/72835) is green on all 4 platforms and awaiting maintainer merge.
+| Channel | Link | Command |
+|---|---|---|
+| **Static Binary** *(Linux & macOS)* | [GitHub Releases](https://github.com/thomasvangurp/happy-eval-rs/releases/latest) | `curl -LsSf https://raw.githubusercontent.com/thomasvangurp/happy-eval-rs/main/install.sh \| sh` |
+| **PyPI** *(manylinux & macOS wheels)* | [pypi.org/project/happy-eval](https://pypi.org/project/happy-eval/) | `pip install happy-eval` or `uvx happy-eval --version` |
+| **Homebrew** *(macOS & Linux)* | [thomasvangurp/homebrew-tap](https://github.com/thomasvangurp/homebrew-tap) | `brew install thomasvangurp/tap/happy-eval` |
+| **Container** *(Docker / Singularity / Nextflow)* | [ghcr.io/thomasvangurp/happy-eval](https://github.com/thomasvangurp/happy-eval-rs/pkgs/container/happy-eval) | `docker pull ghcr.io/thomasvangurp/happy-eval:0.2.3` |
+| **Cargo** *(Rust 1.85+)* | [crates.io/crates/happy-eval](https://crates.io/crates/happy-eval) | `cargo install happy-eval` |
+| **Documentation** | [thomasvangurp.github.io/happy-eval-rs](https://thomasvangurp.github.io/happy-eval-rs/) | Guides for `hap.py` migration, Nextflow, & MultiQC |
+| **Bioconda & `nf-core`** | [Bioconda PR #72835](https://github.com/bioconda/bioconda-recipes/pull/72835) | All 4 platforms green (awaiting merge); module ready in [`packaging/nf-core/`](packaging/nf-core/happyeval/) |
 
 ---
 

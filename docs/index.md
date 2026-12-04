@@ -33,4 +33,4 @@ happy-eval \
   -o results_prefix
 ```
 
-See [Installation](installation.md) for Docker/Singularity, Cargo, PyPI, and Bioconda options, or [Migrating from hap.py](migration.md) for Nextflow and MultiQC snippets.
+See [Installation](installation.md) for all channels ([GitHub Releases](https://github.com/thomasvangurp/happy-eval-rs/releases/latest), [PyPI](https://pypi.org/project/happy-eval/), [Homebrew](https://github.com/thomasvangurp/homebrew-tap), [GHCR Container](https://github.com/thomasvangurp/happy-eval-rs/pkgs/container/happy-eval), [crates.io](https://crates.io/crates/happy-eval), and [Bioconda PR #72835](https://github.com/bioconda/bioconda-recipes/pull/72835)), or [Migrating from hap.py](migration.md) for Nextflow and MultiQC snippets.
