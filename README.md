@@ -7,6 +7,7 @@ A single static binary replacement for `hap.py` + `rtg vcfeval` — no Python 2,
 
 [![CI](https://img.shields.io/github/actions/workflow/status/thomasvangurp/happy-eval-rs/ci.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=CI)](https://github.com/thomasvangurp/happy-eval-rs/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/thomasvangurp/happy-eval-rs?style=flat-square&logo=github&color=ea580c)](https://github.com/thomasvangurp/happy-eval-rs/releases/latest)
+[![Crates.io](https://img.shields.io/crates/v/happy-eval?style=flat-square&logo=rust&color=ea580c)](https://crates.io/crates/happy-eval)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
 [![MultiQC](https://img.shields.io/badge/MultiQC_v1.35-verified-10b981?style=flat-square)](https://multiqc.info/docs/modules/happy/)
 [![Bioconda](https://img.shields.io/badge/Bioconda-PR_%2372835-44a833?style=flat-square&logo=anaconda&logoColor=white)](https://github.com/bioconda/bioconda-recipes/pull/72835)
@@ -34,8 +35,8 @@ curl -LsSf https://raw.githubusercontent.com/thomasvangurp/happy-eval-rs/main/in
 # Docker / Singularity / Nextflow (multi-arch linux/amd64 + linux/arm64)
 docker pull ghcr.io/thomasvangurp/happy-eval:0.2.3
 
-# Or build from source (Rust 1.85+)
-cargo install --git https://github.com/thomasvangurp/happy-eval-rs
+# Or via Cargo / crates.io (Rust 1.85+)
+cargo install happy-eval
 ```
 
 > **Bioconda:** Recipe PR [`bioconda/bioconda-recipes#72835`](https://github.com/bioconda/bioconda-recipes/pull/72835) is green on all 4 platforms and awaiting maintainer merge.
@@ -160,4 +161,4 @@ happy-eval \
 MIT License ([`LICENSE`](LICENSE)). Included RTG `vcfeval` and Illumina `hap.py` test fixtures retain their original BSD licenses ([`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)).
 
 > [!NOTE]
-> **About the Engine** — `happy-eval` was built to validate our native Rust & SIMD acceleration engine for **GATK 4.5 Germline (`HaplotypeCaller` + `GenotypeGVCFs`)**. If your lab runs GATK at scale and wants 10×–20× faster per-core runtimes with **100% bit-identical VCFs** (zero CLIA/CAP re-validation), [open an issue](https://github.com/thomasvangurp/happy-eval-rs/issues) or reach out via GitHub.
+> **About the Engine** — `happy-eval` was built to validate our native Rust & SIMD acceleration engine for **GATK 4.5 Germline (`HaplotypeCaller` + `GenotypeGVCFs`)**. If your lab runs GATK at scale and wants 10×–20× faster per-core runtimes with **100% bit-identical VCFs** (zero CLIA/CAP re-validation), [start a discussion](https://github.com/thomasvangurp/happy-eval-rs/discussions) or [open an issue](https://github.com/thomasvangurp/happy-eval-rs/issues).
