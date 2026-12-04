@@ -1,0 +1,92 @@
+name: Publish container image
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to package (e.g. v0.2.3); defaults to latest release"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve release tag
+        id: meta
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ github.event.inputs.tag || github.event.release.tag_name }}"
+          if [ -z "$TAG" ]; then
+            TAG=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq '.tagName')
+          fi
+          VERSION="${TAG#v}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Packaging $TAG (version $VERSION)"
+
+      - name: Download pre-built static Linux musl binaries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p ctx/amd64 ctx/arm64
+          gh release download "${{ steps.meta.outputs.tag }}" \
+            --repo "$GITHUB_REPOSITORY" \
+            -p 'happy-eval-linux-x86_64.tar.gz' \
+            -p 'happy-eval-linux-aarch64.tar.gz' \
+            -D ctx
+          tar -xzf ctx/happy-eval-linux-x86_64.tar.gz -C ctx/amd64 happy-eval
+          tar -xzf ctx/happy-eval-linux-aarch64.tar.gz -C ctx/arm64 happy-eval
+          chmod +x ctx/amd64/happy-eval ctx/arm64/happy-eval
+
+      - name: Write release Dockerfile
+        run: |
+          cat <<'EOF' > ctx/Dockerfile
+          FROM alpine:3.21
+          ARG TARGETARCH
+          RUN apk add --no-cache bash procps ca-certificates
+          COPY ${TARGETARCH}/happy-eval /usr/local/bin/happy-eval
+          CMD ["happy-eval", "--help"]
+          EOF
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push multi-arch image
+        uses: docker/build-push-action@v6
+        with:
+          context: ctx
+          file: ctx/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ghcr.io/thomasvangurp/happy-eval:${{ steps.meta.outputs.version }}
+            ghcr.io/thomasvangurp/happy-eval:latest
+          labels: |
+            org.opencontainers.image.source=https://github.com/thomasvangurp/happy-eval-rs
+            org.opencontainers.image.url=https://github.com/thomasvangurp/happy-eval-rs
+            org.opencontainers.image.version=${{ steps.meta.outputs.version }}
+            org.opencontainers.image.description=Fast, dependency-free Rust replacement for hap.py and rtg vcfeval variant benchmarking
+            org.opencontainers.image.licenses=MIT
+
+      - name: Smoke test published image
+        run: |
+          docker run --rm ghcr.io/thomasvangurp/happy-eval:${{ steps.meta.outputs.version }} happy-eval --version
+          docker run --rm ghcr.io/thomasvangurp/happy-eval:${{ steps.meta.outputs.version }} bash -c "ps >/dev/null && echo Nextflow-ready"
