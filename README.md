@@ -31,6 +31,9 @@ A single static binary replacement for `hap.py` + `rtg vcfeval` — no Python 2,
 # Pre-built static binary (Linux x86_64/ARM64 & macOS)
 curl -LsSf https://raw.githubusercontent.com/thomasvangurp/happy-eval-rs/main/install.sh | sh
 
+# Docker / Singularity / Nextflow (multi-arch linux/amd64 + linux/arm64)
+docker pull ghcr.io/thomasvangurp/happy-eval:0.2.3
+
 # Or build from source (Rust 1.85+)
 cargo install --git https://github.com/thomasvangurp/happy-eval-rs
 ```
