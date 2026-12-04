@@ -12,6 +12,14 @@ curl -LsSf https://raw.githubusercontent.com/thomasvangurp/happy-eval-rs/main/in
 
 Or download directly from [GitHub Releases](https://github.com/thomasvangurp/happy-eval-rs/releases/latest).
 
+## Homebrew (macOS & Linux)
+
+Pre-built binaries for macOS (Apple Silicon & Intel) and Linux (`x86_64` & `arm64`):
+
+```bash
+brew install thomasvangurp/tap/happy-eval
+```
+
 ## Docker / Singularity / Nextflow
 
 Multi-arch (`linux/amd64` + `linux/arm64`) Alpine image including `bash` and `procps` for full Nextflow and Snakemake compatibility:

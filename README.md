@@ -8,6 +8,7 @@ A single static binary replacement for `hap.py` + `rtg vcfeval` — no Python 2,
 [![CI](https://img.shields.io/github/actions/workflow/status/thomasvangurp/happy-eval-rs/ci.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=CI)](https://github.com/thomasvangurp/happy-eval-rs/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/thomasvangurp/happy-eval-rs?style=flat-square&logo=github&color=ea580c)](https://github.com/thomasvangurp/happy-eval-rs/releases/latest)
 [![Crates.io](https://img.shields.io/crates/v/happy-eval?style=flat-square&logo=rust&color=ea580c)](https://crates.io/crates/happy-eval)
+[![PyPI](https://img.shields.io/pypi/v/happy-eval?style=flat-square&logo=pypi&logoColor=white&color=3775a9)](https://pypi.org/project/happy-eval/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
 [![Docs](https://img.shields.io/badge/docs-GitHub_Pages-0ea5e9?style=flat-square&logo=materialformkdocs&logoColor=white)](https://thomasvangurp.github.io/happy-eval-rs/)
 [![MultiQC](https://img.shields.io/badge/MultiQC_v1.35-verified-10b981?style=flat-square)](https://multiqc.info/docs/modules/happy/)
@@ -33,10 +34,16 @@ A single static binary replacement for `hap.py` + `rtg vcfeval` — no Python 2,
 # Pre-built static binary (Linux x86_64/ARM64 & macOS)
 curl -LsSf https://raw.githubusercontent.com/thomasvangurp/happy-eval-rs/main/install.sh | sh
 
+# PyPI (pre-built manylinux & macOS wheels — no Rust needed)
+pip install happy-eval      # or: uvx happy-eval --version
+
+# Homebrew (macOS & Linux)
+brew install thomasvangurp/tap/happy-eval
+
 # Docker / Singularity / Nextflow (multi-arch linux/amd64 + linux/arm64)
 docker pull ghcr.io/thomasvangurp/happy-eval:0.2.3
 
-# Or via Cargo / crates.io (Rust 1.85+)
+# Cargo (Rust 1.85+)
 cargo install happy-eval
 ```
 
