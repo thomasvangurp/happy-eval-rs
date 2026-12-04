@@ -1,0 +1,26 @@
+[package]
+name = "happy-eval"
+version = "0.2.0"
+edition = "2024"
+description = "Fast, dependency-free Rust replacement for hap.py and rtg vcfeval variant benchmarking"
+license = "MIT"
+repository = "https://github.com/thomasvangurp/happy-eval-rs"
+keywords = ["bioinformatics", "vcf", "genomics", "benchmarking", "giab"]
+categories = ["science::bioinformatics", "command-line-utilities"]
+
+[dependencies]
+anyhow = "1.0"
+clap = { version = "4.5", features = ["derive"] }
+csv = "1.4"
+flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
+noodles = { version = "0.121", features = ["core", "fasta", "vcf", "bed", "bgzf"] }
+rayon = "1.10"
+rust-lapper = "2.0"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+panic = "abort"
+strip = true

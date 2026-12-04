@@ -1,0 +1,75 @@
+name: Release binaries
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-musl
+            archive: happy-eval-linux-x86_64.tar.gz
+            use_cross: false
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-musl
+            archive: happy-eval-linux-aarch64.tar.gz
+            use_cross: false
+          - os: macos-14
+            target: aarch64-apple-darwin
+            archive: happy-eval-macos-aarch64.tar.gz
+            use_cross: false
+          - os: macos-13
+            target: x86_64-apple-darwin
+            archive: happy-eval-macos-x86_64.tar.gz
+            use_cross: false
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - name: Install musl tools (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - name: Test
+        run: cargo test --locked --release
+      - name: Build static binary
+        run: cargo build --locked --release --target ${{ matrix.target }}
+      - name: Package
+        shell: bash
+        run: |
+          cp target/${{ matrix.target }}/release/happy-eval happy-eval
+          tar -czf ${{ matrix.archive }} happy-eval README.md LICENSE LICENSE-RTG.txt LICENSE-HAPPY.txt THIRD_PARTY_NOTICES.md
+          if command -v sha256sum >/dev/null; then
+            sha256sum ${{ matrix.archive }} > ${{ matrix.archive }}.sha256
+          else
+            shasum -a 256 ${{ matrix.archive }} > ${{ matrix.archive }}.sha256
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: |
+            ${{ matrix.archive }}
+            ${{ matrix.archive }}.sha256
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Assemble checksums
+        run: cat dist/*.sha256 > dist/SHA256SUMS
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/SHA256SUMS --repo "$GITHUB_REPOSITORY" --generate-notes --verify-tag

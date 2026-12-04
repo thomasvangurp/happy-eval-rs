@@ -1,0 +1,42 @@
+{% set name = "happy-eval" %}
+{% set version = "0.2.0" %}
+
+package:
+  name: {{ name }}
+  version: {{ version }}
+
+source:
+  url: https://github.com/thomasvangurp/happy-eval-rs/archive/refs/tags/v{{ version }}.tar.gz
+  sha256: REPLACE_WITH_TARBALL_SHA256
+
+build:
+  number: 0
+  run_exports:
+    - {{ pin_subpackage(name, max_pin="x.x") }}
+
+requirements:
+  build:
+    - {{ compiler('rust') }} >=1.85
+    - cargo-bundle-licenses
+
+test:
+  commands:
+    - happy-eval --version
+    - happy-eval --help
+
+about:
+  home: https://github.com/thomasvangurp/happy-eval-rs
+  license: MIT
+  license_family: MIT
+  license_file:
+    - LICENSE
+    - LICENSE-RTG.txt
+    - LICENSE-HAPPY.txt
+    - THIRDPARTY.yml
+  summary: "Fast, dependency-free Rust variant benchmarking (hap.py + rtg vcfeval compatible)"
+  dev_url: https://github.com/thomasvangurp/happy-eval-rs
+  doc_url: https://github.com/thomasvangurp/happy-eval-rs/blob/main/README.md
+
+extra:
+  recipe-maintainers:
+    - thomasvangurp
