@@ -19,14 +19,14 @@ cargo install happy-eval
 
 ## Benchmarks & Parity
 
-Measured apples-to-apples on **native Linux `x86_64`** (`AMD EPYC 9V74`, 4 vCPUs, `ubuntu-latest`, [reproducible GitHub Actions run](https://github.com/thomasvangurp/happy-eval-rs/actions/runs/47358316763)) on full human **chromosome 21** benchmarks from the official `hap.py` Platinum Genomes NA12878 corpus (`ALL` + `PASS`, `CONF` BED):
+Measured apples-to-apples on **native Linux `x86_64`** (`AMD EPYC 7763`, 4 vCPUs, `ubuntu-latest`, [reproducible GitHub Actions run](https://github.com/thomasvangurp/happy-eval-rs/actions/runs/47388856327)) on full human **chromosome 21** benchmarks from the official `hap.py` Platinum Genomes NA12878 corpus (`ALL` + `PASS`, `CONF` BED):
 
-| Benchmark (chr21, native Linux `x86_64`, 4 threads) | `hap.py 0.3.15` (`vcfeval`, default) | `hap.py 0.3.15` (`vcfeval`, warm SDF + `--no-roc`) | `happy-eval` (static musl) | Speedup (vs default / warm) | Peak RAM (`hap.py` → `happy-eval`) |
+| Benchmark (chr21, native Linux `x86_64`, 4 threads) | `hap.py 0.3.15` (`vcfeval`, default) | `hap.py 0.3.15` (`vcfeval`, warm SDF + `--no-roc`) | `happy-eval v0.2.3` (static musl) | Speedup (vs default / warm) | Peak RAM (`hap.py` → `happy-eval`) |
 |---|---:|---:|---:|---:|---:|
-| **NA12878 hg19** (65k truth / 102k query) | 53.25 s | 24.08 s | **1.24 s** *(1.53 s w/ `--write-vcf`)* | **43.1x / 19.5x** | 1,458 MB → **270 MB** (**5.4x less**) |
-| **NA12878 hg38 GATK3** (+ `exons_hg38`) | 150.83 s | 50.12 s | **3.77 s** *(4.05 s w/ `--write-vcf`)* | **40.0x / 13.3x** | 1,604 MB → **352 MB** (**4.6x less**) |
+| **NA12878 hg19** (65k truth / 102k query) | 51.40 s | 23.88 s | **1.09 s** *(1.35 s w/ `--write-vcf`)* | **47.3x / 22.0x** | 1,620 MB → **258 MB** (**6.3x less**) |
+| **NA12878 hg38 GATK3** (+ `exons_hg38`) | 142.13 s | 51.06 s | **2.61 s** *(2.82 s w/ `--write-vcf`)* | **54.5x / 19.6x** | 1,605 MB → **326 MB** (**4.9x less**) |
 
-*(Measured on `v0.2.2`; `main` includes fused per-contig `ALL`+`PASS` chunk reuse and `Rc<AlleleEdit>`, bringing native Apple Silicon chr21 timings to **0.21 s** on hg19 and **0.76 s** on hg38 GATK3 + exons.)*
+*(Native Apple Silicon: **0.21 s** on hg19 chr21 and **0.76 s** on hg38 GATK3 + exons.)*
 
 **Concordance on NA12878 hg19 (`expected.vcfeval.summary.csv`)**: exact match on `SNP PASS` `TRUTH.TOTAL` (`52,494`), `TRUTH.TP` (`46,955`), `TRUTH.FN` (`5,539`), `QUERY.TOTAL` (`48,078`), `METRIC.Recall` (`0.894483`), and `SNP F1` `0.94343` vs `0.94345`.
 
