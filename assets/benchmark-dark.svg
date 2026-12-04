@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="444" viewBox="0 0 860 444" role="img" aria-label="happy-eval vs hap.py native Linux x86_64 benchmark chart">
+  <defs>
+    <linearGradient id="heGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#ea580c"/>
+      <stop offset="100%" stop-color="#fb923c"/>
+    </linearGradient>
+    <style>
+      text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+    </style>
+  </defs>
+  <rect x="0.5" y="0.5" width="859" height="443" rx="12" fill="#0d1117" stroke="#30363d" stroke-width="1"/>
+  <text x="24" y="34" font-size="16" font-weight="700" fill="#f0f6fc">happy-eval v0.2.3 vs Illumina hap.py 0.3.15 (vcfeval)</text>
+  <text x="24" y="53" font-size="12" fill="#8b949e">Native Linux x86_64 · AMD EPYC 7763 (4 vCPUs) · Lower is better</text>
+  <rect x="598" y="23" width="12" height="12" rx="3" fill="url(#heGrad)"/>
+  <text x="615" y="33" font-size="11.5" font-weight="600" fill="#ffffff">happy-eval</text>
+  <rect x="692" y="23" width="12" height="12" rx="3" fill="#484f58"/>
+  <text x="709" y="33" font-size="11.5" fill="#8b949e">hap.py</text>
+  <rect x="762" y="23" width="12" height="12" rx="3" fill="#30363d"/>
+  <text x="779" y="33" font-size="11.5" fill="#8b949e">warm SDF</text>
+  <line x1="24" y1="68" x2="836" y2="68" stroke="#21262d" stroke-width="1"/>
+  <text x="24" y="90" font-size="12" font-weight="700" letter-spacing="0.04em" fill="#c9d1d9">WALL-CLOCK RUNTIME (SECONDS)</text>
+  <line x1="391.3" y1="98" x2="391.3" y2="270" stroke="#161b22" stroke-width="1"/>
+  <line x1="534.7" y1="98" x2="534.7" y2="270" stroke="#161b22" stroke-width="1"/>
+  <line x1="678.0" y1="98" x2="678.0" y2="270" stroke="#161b22" stroke-width="1"/>
+  <text x="24" y="110" font-size="12" font-weight="600" fill="#8b949e">NA12878 hg19 chr21 (65k truth / 102k query)</text>
+  <text x="236" y="131" text-anchor="end" font-size="12" font-weight="400" fill="#c9d1d9">hap.py 0.3.15 (default)</text>
+  <rect x="248" y="118" width="147.3" height="18" rx="4" fill="#484f58"/>
+  <text x="403.3" y="131" font-size="12" font-weight="500" fill="#8b949e">51.40 s</text>
+  <text x="236" y="154" text-anchor="end" font-size="12" font-weight="400" fill="#c9d1d9">hap.py 0.3.15 (warm SDF, --no-roc)</text>
+  <rect x="248" y="141" width="68.5" height="18" rx="4" fill="#30363d"/>
+  <text x="324.5" y="154" font-size="12" font-weight="500" fill="#8b949e">23.88 s</text>
+  <text x="236" y="177" text-anchor="end" font-size="12" font-weight="700" fill="#ffffff">happy-eval v0.2.3</text>
+  <rect x="248" y="164" width="8.0" height="18" rx="4" fill="url(#heGrad)"/>
+  <text x="264.0" y="177" font-size="12" font-weight="700" fill="#fb923c">1.09 s</text>
+  <rect x="314.0" y="163.0" width="88.0" height="20" rx="10" fill="#064e3b" stroke="#059669" stroke-width="1"/><text x="358.0" y="176.5" text-anchor="middle" font-size="11" font-weight="600" fill="#6ee7b7">47.3× faster</text>
+  <rect x="408.0" y="163.0" width="98.0" height="20" rx="10" fill="#161b22" stroke="#30363d" stroke-width="1"/><text x="457.0" y="176.5" text-anchor="middle" font-size="11" font-weight="600" fill="#8b949e">22.0× vs warm</text>
+  <text x="24" y="201" font-size="12" font-weight="600" fill="#8b949e">NA12878 hg38 GATK3 chr21 + exons_hg38</text>
+  <text x="236" y="222" text-anchor="end" font-size="12" font-weight="400" fill="#c9d1d9">hap.py 0.3.15 (default)</text>
+  <rect x="248" y="209" width="407.4" height="18" rx="4" fill="#484f58"/>
+  <text x="663.4" y="222" font-size="12" font-weight="500" fill="#8b949e">142.13 s</text>
+  <text x="236" y="245" text-anchor="end" font-size="12" font-weight="400" fill="#c9d1d9">hap.py 0.3.15 (warm SDF, --no-roc)</text>
+  <rect x="248" y="232" width="146.4" height="18" rx="4" fill="#30363d"/>
+  <text x="402.4" y="245" font-size="12" font-weight="500" fill="#8b949e">51.06 s</text>
+  <text x="236" y="268" text-anchor="end" font-size="12" font-weight="700" fill="#ffffff">happy-eval v0.2.3</text>
+  <rect x="248" y="255" width="8.0" height="18" rx="4" fill="url(#heGrad)"/>
+  <text x="264.0" y="268" font-size="12" font-weight="700" fill="#fb923c">2.61 s</text>
+  <rect x="314.0" y="254.0" width="88.0" height="20" rx="10" fill="#064e3b" stroke="#059669" stroke-width="1"/><text x="358.0" y="267.5" text-anchor="middle" font-size="11" font-weight="600" fill="#6ee7b7">54.5× faster</text>
+  <rect x="408.0" y="254.0" width="98.0" height="20" rx="10" fill="#161b22" stroke="#30363d" stroke-width="1"/><text x="457.0" y="267.5" text-anchor="middle" font-size="11" font-weight="600" fill="#8b949e">19.6× vs warm</text>
+  <line x1="24" y1="290" x2="836" y2="290" stroke="#21262d" stroke-width="1"/>
+  <text x="24" y="312" font-size="12" font-weight="700" letter-spacing="0.04em" fill="#c9d1d9">PEAK MEMORY USAGE (MB RSS)</text>
+  <text x="236" y="336.5" text-anchor="end" font-size="12" font-weight="400" fill="#c9d1d9">hg19 chr21 · hap.py 0.3.15</text>
+  <rect x="248" y="324" width="387.0" height="17" rx="4" fill="#484f58"/>
+  <text x="643.0" y="336.5" font-size="12" font-weight="500" fill="#8b949e">1,620 MB</text>
+  <text x="236" y="359.5" text-anchor="end" font-size="12" font-weight="700" fill="#ffffff">hg19 chr21 · happy-eval v0.2.3</text>
+  <rect x="248" y="347" width="61.6" height="17" rx="4" fill="url(#heGrad)"/>
+  <text x="317.6" y="359.5" font-size="12" font-weight="700" fill="#fb923c">258 MB</text>
+  <rect x="373.6" y="345.5" width="96.0" height="20" rx="10" fill="#064e3b" stroke="#059669" stroke-width="1"/><text x="421.6" y="359.0" text-anchor="middle" font-size="11" font-weight="600" fill="#6ee7b7">6.3× less RAM</text>
+  <text x="236" y="382.5" text-anchor="end" font-size="12" font-weight="400" fill="#c9d1d9">hg38 + exons · hap.py 0.3.15</text>
+  <rect x="248" y="370" width="383.4" height="17" rx="4" fill="#484f58"/>
+  <text x="639.4" y="382.5" font-size="12" font-weight="500" fill="#8b949e">1,605 MB</text>
+  <text x="236" y="405.5" text-anchor="end" font-size="12" font-weight="700" fill="#ffffff">hg38 + exons · happy-eval v0.2.3</text>
+  <rect x="248" y="393" width="77.9" height="17" rx="4" fill="url(#heGrad)"/>
+  <text x="333.9" y="405.5" font-size="12" font-weight="700" fill="#fb923c">326 MB</text>
+  <rect x="389.9" y="391.5" width="96.0" height="20" rx="10" fill="#064e3b" stroke="#059669" stroke-width="1"/><text x="437.9" y="405.0" text-anchor="middle" font-size="11" font-weight="600" fill="#6ee7b7">4.9× less RAM</text>
+  <text x="24" y="432" font-size="11" fill="#8b949e">Source: reproducible GitHub Actions run #47388856327 · Platinum Genomes NA12878 · ALL + PASS + CONF BED</text>
+</svg>
