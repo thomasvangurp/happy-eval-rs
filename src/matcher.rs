@@ -20,7 +20,7 @@ use crate::vcf::Variant;
 /// independent chunks for intra-contig Rayon parallelism.
 const SAFE_CHUNK_GAP: usize = 2_000;
 /// Only split contigs with at least this many total variants.
-const MIN_VARIANTS_FOR_CHUNKING: usize = 2_000;
+const MIN_VARIANTS_FOR_CHUNKING: usize = 500;
 
 /// GA4GH benchmarking decision (`FORMAT/BD`).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -127,15 +127,15 @@ struct AlleleEdit {
 struct PreparedVariant {
     start: usize,
     end: usize,
-    edits: Vec<Option<AlleleEdit>>,
+    edits: Vec<Option<Rc<AlleleEdit>>>,
 }
 
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 struct PlaybackKey {
     template_position: isize,
     position_in_allele: Option<usize>,
-    next_allele: Option<AlleleEdit>,
-    queued_alleles: Vec<AlleleEdit>,
+    next_allele: Option<Rc<AlleleEdit>>,
+    queued_alleles: Vec<Rc<AlleleEdit>>,
     finished: bool,
 }
 
@@ -143,8 +143,8 @@ struct PlaybackKey {
 struct Playback {
     template_position: isize,
     position_in_allele: Option<usize>,
-    next_allele: Option<AlleleEdit>,
-    queued_alleles: VecDeque<AlleleEdit>,
+    next_allele: Option<Rc<AlleleEdit>>,
+    queued_alleles: VecDeque<Rc<AlleleEdit>>,
     last_allele_end: isize,
     finished: bool,
 }
@@ -171,7 +171,7 @@ impl Playback {
         }
     }
 
-    fn add(&mut self, edit: Option<&AlleleEdit>) {
+    fn add(&mut self, edit: Option<&Rc<AlleleEdit>>) {
         let Some(edit) = edit else {
             return;
         };
@@ -180,13 +180,13 @@ impl Playback {
         }
         self.last_allele_end = edit.end as isize;
         if self.next_allele.is_none() {
-            self.next_allele = Some(edit.clone());
+            self.next_allele = Some(Rc::clone(edit));
         } else {
-            self.queued_alleles.push_back(edit.clone());
+            self.queued_alleles.push_back(Rc::clone(edit));
         }
     }
 
-    fn is_new(&self, edit: Option<&AlleleEdit>) -> bool {
+    fn is_new(&self, edit: Option<&Rc<AlleleEdit>>) -> bool {
         edit.is_none_or(|edit| edit.start as isize >= self.last_allele_end)
     }
 
@@ -1039,13 +1039,13 @@ fn prepare_variants(variants: &[Variant]) -> Vec<PreparedVariant> {
                 left_resolved > right_resolved
             };
 
-            let edits: Vec<Option<AlleleEdit>> = current
+            let edits: Vec<Option<Rc<AlleleEdit>>> = current
                 .alternates
                 .iter()
                 .enumerate()
-                .map(|(index, _)| trimmed_edit(current, index + 1, left_first))
+                .map(|(index, _)| trimmed_edit(current, index + 1, left_first).map(Rc::new))
                 .collect();
-            let called_edits: Vec<&AlleleEdit> = current
+            let called_edits: Vec<&Rc<AlleleEdit>> = current
                 .gt
                 .iter()
                 .filter_map(|allele| {
@@ -1306,8 +1306,10 @@ fn partition_contig_chunks(
         return vec![((0, truth.len()), (0, query.len()))];
     }
 
-    // Target roughly ~2,000 variants per chunk, cutting only at safe gaps.
-    let target_chunk_variants = 2_000usize;
+    // Target roughly ~500 variants per chunk, cutting only at safe gaps.
+    // Finer chunks improve Rayon load balance and minimize PASS re-matching
+    // when only a small fraction of query calls are filtered.
+    let target_chunk_variants = 500usize;
     let mut chunks = Vec::new();
     let (mut t_start, mut q_start) = (0usize, 0usize);
     let (mut ti, mut qi) = (0usize, 0usize);
@@ -1396,6 +1398,7 @@ fn match_contig_slice_with_fallback(
     (truth_tp, query_tp)
 }
 
+#[cfg(test)]
 fn match_contig(
     truth: &[Variant],
     query: &[Variant],
@@ -1498,17 +1501,130 @@ fn mark_local_matches(
     }
 }
 
-/// Evaluate one filter pass (`ALL` or `PASS`) across all contigs in parallel.
-fn evaluate_pass(
-    filter_name: &'static str,
+fn default_truth_outcome(variant: &Variant, conf_bed: Option<&BedRegions>) -> CallOutcome {
+    let (ts, te, is_ins) = variant.region_span();
+    let in_conf = conf_bed.is_none_or(|bed| bed.matches_variant(&variant.chrom, ts, te, is_ins));
+    CallOutcome {
+        decision: if in_conf { Decision::Fn } else { Decision::Unk },
+        kind: MatchKind::None,
+        in_conf,
+    }
+}
+
+fn default_query_outcome(variant: &Variant, conf_bed: Option<&BedRegions>) -> CallOutcome {
+    let (qs, qe, is_ins) = variant.region_span();
+    let in_conf = conf_bed.is_none_or(|bed| bed.matches_variant(&variant.chrom, qs, qe, is_ins));
+    CallOutcome {
+        decision: if in_conf { Decision::Fp } else { Decision::Unk },
+        kind: MatchKind::None,
+        in_conf,
+    }
+}
+
+/// Run the full 3-stage GA4GH classification (genotype match, squash-ploidy
+/// `FP.gt`, and local overlap `FP.al`) on one independent safe-gap chunk.
+fn evaluate_chunk(
     truth: &[Variant],
-    query_all: &[Variant],
-    query_indices: Vec<usize>,
-    reference: &ReferenceFasta,
+    query: &[Variant],
+    ref_seq: &[u8],
     conf_bed: Option<&BedRegions>,
     max_paths: usize,
-) -> Result<EvalPassResult> {
-    // Group truth and query indices by contig.
+) -> (Vec<CallOutcome>, Vec<CallOutcome>) {
+    let mut t_outcomes: Vec<CallOutcome> = truth
+        .iter()
+        .map(|v| default_truth_outcome(v, conf_bed))
+        .collect();
+    let mut q_outcomes: Vec<CallOutcome> = query
+        .iter()
+        .map(|v| default_query_outcome(v, conf_bed))
+        .collect();
+
+    if truth.is_empty() || query.is_empty() {
+        return (t_outcomes, q_outcomes);
+    }
+
+    // Pass 1: Genotype-exact haplotype matching (BD=TP, BK=gm).
+    let (t_tp, q_tp) = match_contig_slice_with_fallback(truth, query, ref_seq, max_paths, false);
+    for (i, &matched) in t_tp.iter().enumerate() {
+        if matched && t_outcomes[i].in_conf {
+            t_outcomes[i].decision = Decision::Tp;
+            t_outcomes[i].kind = MatchKind::GenotypeMatch;
+        }
+    }
+    for (i, &matched) in q_tp.iter().enumerate() {
+        if matched && q_outcomes[i].in_conf {
+            q_outcomes[i].decision = Decision::Tp;
+            q_outcomes[i].kind = MatchKind::GenotypeMatch;
+        }
+    }
+
+    // Pass 2: Squash-ploidy allele matching on remaining unmatched in-CONF
+    // variants to classify genotype mismatches (BK=am -> FP.gt).
+    let rem_t_idx: Vec<usize> = t_tp
+        .iter()
+        .enumerate()
+        .filter_map(|(i, &m)| (!m && t_outcomes[i].in_conf).then_some(i))
+        .collect();
+    let rem_q_idx: Vec<usize> = q_tp
+        .iter()
+        .enumerate()
+        .filter_map(|(i, &m)| (!m && q_outcomes[i].in_conf).then_some(i))
+        .collect();
+    if !rem_t_idx.is_empty() && !rem_q_idx.is_empty() {
+        let rem_truth: Vec<Variant> = rem_t_idx.iter().map(|&i| truth[i].clone()).collect();
+        let rem_query: Vec<Variant> = rem_q_idx.iter().map(|&i| query[i].clone()).collect();
+        let (t_am, q_am) =
+            match_contig_slice_with_fallback(&rem_truth, &rem_query, ref_seq, max_paths, true);
+        for (&orig_i, &matched) in rem_t_idx.iter().zip(&t_am) {
+            if matched {
+                t_outcomes[orig_i].kind = MatchKind::AlleleMatch;
+            }
+        }
+        for (&orig_i, &matched) in rem_q_idx.iter().zip(&q_am) {
+            if matched {
+                q_outcomes[orig_i].kind = MatchKind::AlleleMatch;
+            }
+        }
+    }
+
+    // Pass 3: Local overlapping mismatch (BK=lm -> FP.al).
+    mark_local_matches(truth, query, &mut t_outcomes, &mut q_outcomes);
+
+    (t_outcomes, q_outcomes)
+}
+
+struct ChunkDualOutcomes {
+    t_range: (usize, usize),
+    q_range: (usize, usize),
+    all_t: Vec<CallOutcome>,
+    all_q: Vec<CallOutcome>,
+    pass_t: Vec<CallOutcome>,
+    /// `(local_q_idx_within_contig, outcome)` for PASS query records in `q_range`.
+    pass_q: Vec<(usize, CallOutcome)>,
+}
+
+struct ContigDualOutcomes {
+    all_t: Vec<(usize, CallOutcome)>,
+    all_q: Vec<(usize, CallOutcome)>,
+    pass_t: Vec<(usize, CallOutcome)>,
+    /// `(orig_query_index, outcome)` for PASS query records on this contig.
+    pass_q: Vec<(usize, CallOutcome)>,
+}
+
+/// Evaluate `ALL` and `PASS` together in a single pass per contig:
+/// - Each reference contig is loaded once from FASTA.
+/// - Safe-gap chunks containing only `PASS` query calls reuse their `ALL`
+///   outcomes directly for `PASS` with zero duplicate haplotype matching.
+/// - Only chunks containing at least one non-`PASS` query call are re-matched
+///   on their `PASS`-filtered subset.
+fn evaluate_fused(
+    truth: &[Variant],
+    query: &[Variant],
+    reference: &ReferenceFasta,
+    conf_bed: Option<&BedRegions>,
+    pass_only: bool,
+    max_paths: usize,
+) -> Result<Vec<EvalPassResult>> {
     let mut truth_by_contig: HashMap<&str, Vec<usize>> = HashMap::new();
     for (idx, v) in truth.iter().enumerate() {
         truth_by_contig
@@ -1516,12 +1632,24 @@ fn evaluate_pass(
             .or_default()
             .push(idx);
     }
+
+    // When `pass_only` is requested, restrict query indices up front.
+    let active_query_indices: Vec<usize> = if pass_only {
+        query
+            .iter()
+            .enumerate()
+            .filter_map(|(i, v)| v.is_pass.then_some(i))
+            .collect()
+    } else {
+        (0..query.len()).collect()
+    };
+
     let mut query_by_contig: HashMap<&str, Vec<usize>> = HashMap::new();
-    for (local_q_idx, &orig_q_idx) in query_indices.iter().enumerate() {
+    for &orig_q_idx in &active_query_indices {
         query_by_contig
-            .entry(query_all[orig_q_idx].chrom.as_str())
+            .entry(query[orig_q_idx].chrom.as_str())
             .or_default()
-            .push(local_q_idx);
+            .push(orig_q_idx);
     }
 
     let mut contigs: Vec<&str> = truth_by_contig
@@ -1532,8 +1660,7 @@ fn evaluate_pass(
     contigs.sort_unstable();
     contigs.dedup();
 
-    // Sort contigs largest-first so Rayon load-balances big chromosomes (chr1, chr2)
-    // immediately alongside smaller ones.
+    // Sort contigs largest-first so Rayon load-balances big chromosomes immediately.
     contigs.sort_by(|a, b| {
         let len_a = truth_by_contig.get(a).map_or(0, Vec::len)
             + query_by_contig.get(a).map_or(0, Vec::len);
@@ -1542,158 +1669,226 @@ fn evaluate_pass(
         len_b.cmp(&len_a).then_with(|| a.cmp(b))
     });
 
-    type ContigOutcomes = (Vec<(usize, CallOutcome)>, Vec<(usize, CallOutcome)>);
-    let contig_results: Result<Vec<ContigOutcomes>> =
-        contigs
-            .par_iter()
-            .map(|&contig| {
-                let t_indices = truth_by_contig
-                    .get(contig)
-                    .map(Vec::as_slice)
-                    .unwrap_or(&[]);
-                let q_local_indices = query_by_contig
-                    .get(contig)
-                    .map(Vec::as_slice)
-                    .unwrap_or(&[]);
+    let contig_results: Result<Vec<ContigDualOutcomes>> = contigs
+        .par_iter()
+        .map(|&contig| {
+            let t_indices = truth_by_contig
+                .get(contig)
+                .map(Vec::as_slice)
+                .unwrap_or(&[]);
+            let q_orig_indices = query_by_contig
+                .get(contig)
+                .map(Vec::as_slice)
+                .unwrap_or(&[]);
 
-                let contig_truth: Vec<Variant> =
-                    t_indices.iter().map(|&i| truth[i].clone()).collect();
-                let contig_query: Vec<Variant> = q_local_indices
-                    .iter()
-                    .map(|&li| query_all[query_indices[li]].clone())
-                    .collect();
+            let contig_truth: Vec<Variant> =
+                t_indices.iter().map(|&i| truth[i].clone()).collect();
+            let contig_query: Vec<Variant> = q_orig_indices
+                .iter()
+                .map(|&i| query[i].clone())
+                .collect();
 
-                let mut t_outcomes: Vec<CallOutcome> = contig_truth
-                    .iter()
-                    .map(|v| {
-                        let (ts, te, is_ins) = v.region_span();
-                        let in_conf = conf_bed
-                            .is_none_or(|bed| bed.matches_variant(&v.chrom, ts, te, is_ins));
-                        CallOutcome {
-                            decision: if in_conf { Decision::Fn } else { Decision::Unk },
-                            kind: MatchKind::None,
-                            in_conf,
+            let mut all_t: Vec<CallOutcome> = contig_truth
+                .iter()
+                .map(|v| default_truth_outcome(v, conf_bed))
+                .collect();
+            let mut all_q: Vec<CallOutcome> = contig_query
+                .iter()
+                .map(|v| default_query_outcome(v, conf_bed))
+                .collect();
+            let mut pass_t = all_t.clone();
+            let mut pass_q: Vec<Option<CallOutcome>> = contig_query
+                .iter()
+                .zip(&all_q)
+                .map(|(v, &out)| v.is_pass.then_some(out))
+                .collect();
+
+            if !contig_truth.is_empty() && !contig_query.is_empty() {
+                let ref_seq = reference.fetch_contig(contig).with_context(|| {
+                    format!("loading reference contig '{contig}' for matching")
+                })?;
+
+                let chunks = partition_contig_chunks(&contig_truth, &contig_query);
+                let chunk_outcomes: Vec<ChunkDualOutcomes> = chunks
+                    .into_par_iter()
+                    .map(|((ts, te), (qs, qe))| {
+                        let t_slice = &contig_truth[ts..te];
+                        let q_slice = &contig_query[qs..qe];
+                        let (c_all_t, c_all_q) =
+                            evaluate_chunk(t_slice, q_slice, &ref_seq, conf_bed, max_paths);
+
+                        if pass_only {
+                            return ChunkDualOutcomes {
+                                t_range: (ts, te),
+                                q_range: (qs, qe),
+                                all_t: c_all_t,
+                                all_q: c_all_q,
+                                pass_t: Vec::new(),
+                                pass_q: Vec::new(),
+                            };
+                        }
+
+                        let has_filtered = q_slice.iter().any(|v| !v.is_pass);
+                        if !has_filtered {
+                            let c_pass_t = c_all_t.clone();
+                            let c_pass_q = (qs..qe)
+                                .zip(c_all_q.iter().copied())
+                                .collect();
+                            ChunkDualOutcomes {
+                                t_range: (ts, te),
+                                q_range: (qs, qe),
+                                all_t: c_all_t,
+                                all_q: c_all_q,
+                                pass_t: c_pass_t,
+                                pass_q: c_pass_q,
+                            }
+                        } else {
+                            let pass_local: Vec<usize> = (qs..qe)
+                                .filter(|&idx| contig_query[idx].is_pass)
+                                .collect();
+                            let pass_q_vars: Vec<Variant> = pass_local
+                                .iter()
+                                .map(|&idx| contig_query[idx].clone())
+                                .collect();
+                            let (c_pass_t, c_pass_q_out) = evaluate_chunk(
+                                t_slice,
+                                &pass_q_vars,
+                                &ref_seq,
+                                conf_bed,
+                                max_paths,
+                            );
+                            let c_pass_q = pass_local.into_iter().zip(c_pass_q_out).collect();
+                            ChunkDualOutcomes {
+                                t_range: (ts, te),
+                                q_range: (qs, qe),
+                                all_t: c_all_t,
+                                all_q: c_all_q,
+                                pass_t: c_pass_t,
+                                pass_q: c_pass_q,
+                            }
                         }
                     })
                     .collect();
 
-                let mut q_outcomes: Vec<CallOutcome> = contig_query
-                    .iter()
-                    .map(|v| {
-                        let (qs, qe, is_ins) = v.region_span();
-                        let in_conf = conf_bed
-                            .is_none_or(|bed| bed.matches_variant(&v.chrom, qs, qe, is_ins));
-                        CallOutcome {
-                            decision: if in_conf { Decision::Fp } else { Decision::Unk },
-                            kind: MatchKind::None,
-                            in_conf,
-                        }
-                    })
-                    .collect();
-
-                if !contig_truth.is_empty() && !contig_query.is_empty() {
-                    let ref_seq = reference.fetch_contig(contig).with_context(|| {
-                        format!("loading reference contig '{contig}' for matching")
-                    })?;
-
-                    // Pass 1: Genotype-exact haplotype matching (BD=TP, BK=gm).
-                    let (t_tp, q_tp) =
-                        match_contig(&contig_truth, &contig_query, &ref_seq, max_paths, false);
-                    for (i, &matched) in t_tp.iter().enumerate() {
-                        if matched && t_outcomes[i].in_conf {
-                            t_outcomes[i].decision = Decision::Tp;
-                            t_outcomes[i].kind = MatchKind::GenotypeMatch;
+                for ch in chunk_outcomes {
+                    let (ts, te) = ch.t_range;
+                    let (qs, qe) = ch.q_range;
+                    all_t[ts..te].copy_from_slice(&ch.all_t);
+                    all_q[qs..qe].copy_from_slice(&ch.all_q);
+                    if !pass_only {
+                        pass_t[ts..te].copy_from_slice(&ch.pass_t);
+                        for (local_q_idx, out) in ch.pass_q {
+                            pass_q[local_q_idx] = Some(out);
                         }
                     }
-                    for (i, &matched) in q_tp.iter().enumerate() {
-                        if matched && q_outcomes[i].in_conf {
-                            q_outcomes[i].decision = Decision::Tp;
-                            q_outcomes[i].kind = MatchKind::GenotypeMatch;
-                        }
-                    }
-
-                    // Pass 2: Squash-ploidy allele matching on remaining unmatched
-                    // variants to classify genotype mismatches (BK=am -> FP.gt).
-                    let rem_t_idx: Vec<usize> = t_tp
-                        .iter()
-                        .enumerate()
-                        .filter_map(|(i, &m)| (!m && t_outcomes[i].in_conf).then_some(i))
-                        .collect();
-                    let rem_q_idx: Vec<usize> = q_tp
-                        .iter()
-                        .enumerate()
-                        .filter_map(|(i, &m)| (!m && q_outcomes[i].in_conf).then_some(i))
-                        .collect();
-                    if !rem_t_idx.is_empty() && !rem_q_idx.is_empty() {
-                        let rem_truth: Vec<Variant> = rem_t_idx
-                            .iter()
-                            .map(|&i| contig_truth[i].clone())
-                            .collect();
-                        let rem_query: Vec<Variant> = rem_q_idx
-                            .iter()
-                            .map(|&i| contig_query[i].clone())
-                            .collect();
-                        let (t_am, q_am) =
-                            match_contig(&rem_truth, &rem_query, &ref_seq, max_paths, true);
-                        for (&orig_i, &matched) in rem_t_idx.iter().zip(&t_am) {
-                            if matched {
-                                t_outcomes[orig_i].kind = MatchKind::AlleleMatch;
-                            }
-                        }
-                        for (&orig_i, &matched) in rem_q_idx.iter().zip(&q_am) {
-                            if matched {
-                                q_outcomes[orig_i].kind = MatchKind::AlleleMatch;
-                            }
-                        }
-                    }
-
-                    // Pass 3: Local overlapping mismatch (BK=lm -> FP.al).
-                    mark_local_matches(
-                        &contig_truth,
-                        &contig_query,
-                        &mut t_outcomes,
-                        &mut q_outcomes,
-                    );
                 }
+            }
 
-                let t_mapped = t_indices.iter().copied().zip(t_outcomes).collect();
-                let q_mapped = q_local_indices.iter().copied().zip(q_outcomes).collect();
-                Ok((t_mapped, q_mapped))
+            let mapped_all_t = t_indices.iter().copied().zip(all_t).collect();
+            let mapped_all_q = q_orig_indices.iter().copied().zip(all_q).collect();
+            let mapped_pass_t = if pass_only {
+                Vec::new()
+            } else {
+                t_indices.iter().copied().zip(pass_t).collect()
+            };
+            let mapped_pass_q = if pass_only {
+                Vec::new()
+            } else {
+                q_orig_indices
+                    .iter()
+                    .copied()
+                    .zip(pass_q)
+                    .filter_map(|(orig_i, maybe_out)| maybe_out.map(|o| (orig_i, o)))
+                    .collect()
+            };
+
+            Ok(ContigDualOutcomes {
+                all_t: mapped_all_t,
+                all_q: mapped_all_q,
+                pass_t: mapped_pass_t,
+                pass_q: mapped_pass_q,
             })
-            .collect();
+        })
+        .collect();
 
-    let mut truth_outcomes = vec![
-        CallOutcome {
-            decision: Decision::Fn,
-            kind: MatchKind::None,
-            in_conf: true,
-        };
-        truth.len()
-    ];
-    let mut query_outcomes = vec![
-        CallOutcome {
-            decision: Decision::Fp,
-            kind: MatchKind::None,
-            in_conf: true,
-        };
-        query_indices.len()
-    ];
+    let default_t = CallOutcome {
+        decision: Decision::Fn,
+        kind: MatchKind::None,
+        in_conf: true,
+    };
+    let default_q = CallOutcome {
+        decision: Decision::Fp,
+        kind: MatchKind::None,
+        in_conf: true,
+    };
 
-    for (t_mapped, q_mapped) in contig_results? {
-        for (idx, out) in t_mapped {
-            truth_outcomes[idx] = out;
+    if pass_only {
+        let mut pass_t_out = vec![default_t; truth.len()];
+        let mut pass_q_by_orig: Vec<Option<CallOutcome>> = vec![None; query.len()];
+        for contig_out in contig_results? {
+            for (idx, out) in contig_out.all_t {
+                pass_t_out[idx] = out;
+            }
+            for (orig_q, out) in contig_out.all_q {
+                pass_q_by_orig[orig_q] = Some(out);
+            }
         }
-        for (idx, out) in q_mapped {
-            query_outcomes[idx] = out;
+        let pass_q_out: Vec<CallOutcome> = active_query_indices
+            .iter()
+            .map(|&orig_q| pass_q_by_orig[orig_q].unwrap_or(default_q))
+            .collect();
+        return Ok(vec![EvalPassResult {
+            filter_name: "PASS",
+            truth_outcomes: pass_t_out,
+            query_indices: active_query_indices,
+            query_outcomes: pass_q_out,
+        }]);
+    }
+
+    let mut all_t_out = vec![default_t; truth.len()];
+    let mut all_q_out = vec![default_q; query.len()];
+    let mut pass_t_out = vec![default_t; truth.len()];
+    let mut pass_q_by_orig: Vec<Option<CallOutcome>> = vec![None; query.len()];
+
+    for contig_out in contig_results? {
+        for (idx, out) in contig_out.all_t {
+            all_t_out[idx] = out;
+        }
+        for (orig_q, out) in contig_out.all_q {
+            all_q_out[orig_q] = out;
+        }
+        for (idx, out) in contig_out.pass_t {
+            pass_t_out[idx] = out;
+        }
+        for (orig_q, out) in contig_out.pass_q {
+            pass_q_by_orig[orig_q] = Some(out);
         }
     }
 
-    Ok(EvalPassResult {
-        filter_name,
-        truth_outcomes,
-        query_indices,
-        query_outcomes,
-    })
+    let pass_query_indices: Vec<usize> = query
+        .iter()
+        .enumerate()
+        .filter_map(|(i, v)| v.is_pass.then_some(i))
+        .collect();
+    let pass_q_out: Vec<CallOutcome> = pass_query_indices
+        .iter()
+        .map(|&orig_q| pass_q_by_orig[orig_q].unwrap_or(default_q))
+        .collect();
+
+    Ok(vec![
+        EvalPassResult {
+            filter_name: "ALL",
+            truth_outcomes: all_t_out,
+            query_indices: (0..query.len()).collect(),
+            query_outcomes: all_q_out,
+        },
+        EvalPassResult {
+            filter_name: "PASS",
+            truth_outcomes: pass_t_out,
+            query_indices: pass_query_indices,
+            query_outcomes: pass_q_out,
+        },
+    ])
 }
 
 /// Run full GA4GH / `hap.py`-compatible benchmarking.
@@ -1722,8 +1917,7 @@ pub fn run_benchmark(
         }
     }
 
-    // Filter out variants on contigs missing from the truth/reference intersection
-    // only when reference doesn't contain them.
+    // Filter out variants on contigs missing from the reference.
     let truth: Vec<Variant> = truth
         .into_iter()
         .filter(|v| reference.has_contig(&v.chrom))
@@ -1733,57 +1927,7 @@ pub fn run_benchmark(
         .filter(|v| reference.has_contig(&v.chrom))
         .collect();
 
-    let mut passes = Vec::with_capacity(2);
-    let all_query_indices: Vec<usize> = (0..query.len()).collect();
-    let pass_query_indices: Vec<usize> = query
-        .iter()
-        .enumerate()
-        .filter_map(|(i, v)| v.is_pass.then_some(i))
-        .collect();
-    let all_are_pass = pass_query_indices.len() == query.len();
-
-    if pass_only {
-        let pass_res = evaluate_pass(
-            "PASS",
-            &truth,
-            &query,
-            pass_query_indices,
-            reference,
-            conf_bed,
-            max_paths,
-        )?;
-        passes.push(pass_res);
-    } else {
-        let all_res = evaluate_pass(
-            "ALL",
-            &truth,
-            &query,
-            all_query_indices,
-            reference,
-            conf_bed,
-            max_paths,
-        )?;
-        let pass_res = if all_are_pass {
-            EvalPassResult {
-                filter_name: "PASS",
-                truth_outcomes: all_res.truth_outcomes.clone(),
-                query_indices: all_res.query_indices.clone(),
-                query_outcomes: all_res.query_outcomes.clone(),
-            }
-        } else {
-            evaluate_pass(
-                "PASS",
-                &truth,
-                &query,
-                pass_query_indices,
-                reference,
-                conf_bed,
-                max_paths,
-            )?
-        };
-        passes.push(all_res);
-        passes.push(pass_res);
-    }
+    let passes = evaluate_fused(&truth, &query, reference, conf_bed, pass_only, max_paths)?;
 
     Ok(BenchmarkResult {
         truth,
@@ -2106,6 +2250,50 @@ mod tests {
     #[test]
     fn rtg_ga4gh_fixture_matches_decision_counts() {
         assert_ga4gh_fixture("vcfeval_ga4gh", 0);
+    }
+
+    #[test]
+    fn fused_all_and_pass_matches_standalone_pass_only_identically() {
+        // Multi-chunk contig where only block 1 has filtered query calls,
+        // exercising chunk reuse on blocks 0 and 2 and selective PASS re-match on block 1.
+        let mut refs = HashMap::new();
+        refs.insert("chr1".to_owned(), vec![b'A'; 600_000]);
+        let fasta = ReferenceFasta::from_map(refs);
+
+        let mut truth = Vec::new();
+        let mut query = Vec::new();
+        for block in 0..3 {
+            let base = block * 200_000 + 100;
+            for j in 0..300 {
+                let pos = base + j * 10;
+                truth.push(variant(truth.len(), pos, "A", "G", [0, 1], false));
+                let mut q = variant(query.len(), pos, "A", "G", [0, 1], false);
+                if block == 1 && j % 5 == 0 {
+                    q.is_pass = false;
+                    q.filter = "LowQual".to_owned();
+                }
+                query.push(q);
+            }
+        }
+
+        let fused = run_benchmark(truth.clone(), query.clone(), &fasta, None, false, 10_000)
+            .unwrap();
+        let pass_only = run_benchmark(truth, query, &fasta, None, true, 10_000).unwrap();
+
+        assert_eq!(fused.passes.len(), 2);
+        assert_eq!(fused.passes[1].filter_name, "PASS");
+        assert_eq!(
+            fused.passes[1].truth_outcomes,
+            pass_only.passes[0].truth_outcomes
+        );
+        assert_eq!(
+            fused.passes[1].query_indices,
+            pass_only.passes[0].query_indices
+        );
+        assert_eq!(
+            fused.passes[1].query_outcomes,
+            pass_only.passes[0].query_outcomes
+        );
     }
 
     #[test]
