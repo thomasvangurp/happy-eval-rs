@@ -1,0 +1,180 @@
+name: Native Linux Benchmark
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark-linux-x86_64:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-musl
+
+      - name: Print native Linux CPU & RAM info
+        run: |
+          uname -a
+          lscpu | grep -E "Model name|CPU\(s\)|Thread|Core" || true
+          free -h
+
+      - name: Build static x86_64-unknown-linux-musl binary
+        run: |
+          sudo apt-get update && sudo apt-get install -y musl-tools
+          cargo build --locked --release --target x86_64-unknown-linux-musl
+          cp target/x86_64-unknown-linux-musl/release/happy-eval /tmp/happy-eval
+          chmod +x /tmp/happy-eval
+          file /tmp/happy-eval
+          /tmp/happy-eval --version
+
+      - name: Fetch official hap.py chr21 Platinum Genomes datasets
+        run: |
+          mkdir -p /tmp/bench_data /tmp/bench_out
+          BASE="https://raw.githubusercontent.com/Illumina/hap.py/master/example"
+          for f in \
+            chr21.fa chr21.fa.fai \
+            happy/PG_NA12878_chr21.vcf.gz happy/PG_NA12878_chr21.vcf.gz.tbi \
+            happy/NA12878_chr21.vcf.gz happy/NA12878_chr21.vcf.gz.tbi \
+            happy/PG_Conf_chr21.bed.gz happy/PG_Conf_chr21.bed.gz.tbi \
+            happy/hg38.chr21.fa happy/hg38.chr21.fa.fai \
+            happy/PG_NA12878_hg38-chr21.vcf.gz happy/PG_NA12878_hg38-chr21.vcf.gz.tbi \
+            happy/NA12878-GATK3-chr21.vcf.gz happy/NA12878-GATK3-chr21.vcf.gz.tbi \
+            happy/PG_Conf_hg38-chr21.bed.gz \
+            happy/exons_hg38.bed.gz happy/exons_hg38.bed.gz.tbi \
+            happy/stratification.tsv; do
+            mkdir -p "/tmp/bench_data/$(dirname "$f")"
+            curl -fLsS "${BASE}/${f}" -o "/tmp/bench_data/${f}"
+          done
+
+      - name: Run apples-to-apples hap.py 0.3.15 vs happy-eval benchmark on native Linux x86_64
+        run: |
+          NCPU=$(nproc)
+          echo "Running with threads=${NCPU}"
+          IMG="genonet/hap-py@sha256:03acabe84bbfba35f5a7234129d524c563f5657e1f21150a2ea2797f8e6d05f2"
+          docker pull "$IMG" >/dev/null
+
+          docker run --rm \
+            -v /tmp/bench_data:/data:ro \
+            -v /tmp/happy-eval:/opt/happy-eval:ro \
+            -v /tmp/bench_out:/work \
+            -e RTG_MEM=4g \
+            -e NCPU="$NCPU" \
+            --entrypoint /bin/bash \
+            "$IMG" -c '
+          set -euo pipefail
+          cp /data/chr21.fa /data/chr21.fa.fai /tmp/
+          cp /data/happy/PG_NA12878_chr21.vcf.gz /data/happy/PG_NA12878_chr21.vcf.gz.tbi /tmp/
+          cp /data/happy/NA12878_chr21.vcf.gz /data/happy/NA12878_chr21.vcf.gz.tbi /tmp/
+          cp /data/happy/PG_Conf_chr21.bed.gz /data/happy/PG_Conf_chr21.bed.gz.tbi /tmp/
+          cp /data/happy/hg38.chr21.fa /data/happy/hg38.chr21.fa.fai /tmp/
+          cp /data/happy/PG_NA12878_hg38-chr21.vcf.gz /data/happy/PG_NA12878_hg38-chr21.vcf.gz.tbi /tmp/
+          cp /data/happy/NA12878-GATK3-chr21.vcf.gz /data/happy/NA12878-GATK3-chr21.vcf.gz.tbi /tmp/
+          cp /data/happy/PG_Conf_hg38-chr21.bed.gz /tmp/
+          cp /data/happy/exons_hg38.bed.gz /data/happy/exons_hg38.bed.gz.tbi /data/happy/stratification.tsv /tmp/
+
+          python - << "PYEOF"
+          import subprocess, time, resource, os, sys, json
+
+          ncpu = os.environ.get("NCPU", "4")
+          rtg = "/opt/hap.py/libexec/rtg-tools-install/rtg"
+          if not os.path.exists(rtg):
+              rtg = "rtg"
+
+          def bench(name, cmd):
+              wrapper = [
+                  "python", "-c",
+                  "import subprocess, time, resource, json, sys\n"
+                  "t0 = time.time()\n"
+                  "p = subprocess.Popen(sys.argv[1:], stdout=subprocess.PIPE, stderr=subprocess.PIPE)\n"
+                  "out, err = p.communicate()\n"
+                  "dt = time.time() - t0\n"
+                  "rss = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss\n"
+                  "if p.returncode != 0:\n"
+                  "    sys.stderr.write(err[-1500:])\n"
+                  "    sys.exit(p.returncode)\n"
+                  "sys.stdout.write(json.dumps({\"wall_s\": dt, \"max_rss_mb\": rss / 1024.0}))\n"
+              ] + cmd
+              res = json.loads(subprocess.check_output(wrapper))
+              sys.stdout.write("%-44s  wall=%7.3fs  max_rss=%7.1f MB\n" % (name, res["wall_s"], res["max_rss_mb"]))
+              sys.stdout.flush()
+              return res
+
+          bench("rtg format hg19 chr21", [rtg, "format", "-o", "/tmp/chr21.sdf", "/tmp/chr21.fa"])
+          bench("rtg format hg38 chr21", [rtg, "format", "-o", "/tmp/hg38.chr21.sdf", "/tmp/hg38.chr21.fa"])
+
+          # 1. NA12878 chr21 hg19
+          h1_default = bench("hap.py 0.3.15 hg19 (vcfeval, default)", [
+              "/opt/hap.py/bin/hap.py",
+              "/tmp/PG_NA12878_chr21.vcf.gz", "/tmp/NA12878_chr21.vcf.gz",
+              "-f", "/tmp/PG_Conf_chr21.bed.gz", "-r", "/tmp/chr21.fa", "-l", "chr21",
+              "--engine=vcfeval", "--threads", ncpu, "-o", "/work/happy_hg19_default",
+          ])
+          h1_warm = bench("hap.py 0.3.15 hg19 (vcfeval, warm SDF --no-roc)", [
+              "/opt/hap.py/bin/hap.py",
+              "/tmp/PG_NA12878_chr21.vcf.gz", "/tmp/NA12878_chr21.vcf.gz",
+              "-f", "/tmp/PG_Conf_chr21.bed.gz", "-r", "/tmp/chr21.fa", "-l", "chr21",
+              "--engine=vcfeval", "--engine-vcfeval-template", "/tmp/chr21.sdf",
+              "--threads", ncpu, "--no-roc", "-o", "/work/happy_hg19_warm",
+          ])
+          he1 = bench("happy-eval hg19 (static musl)", [
+              "/opt/happy-eval",
+              "--truth", "/tmp/PG_NA12878_chr21.vcf.gz", "--query", "/tmp/NA12878_chr21.vcf.gz",
+              "--bed", "/tmp/PG_Conf_chr21.bed.gz", "--ref", "/tmp/chr21.fa", "--region", "chr21",
+              "--threads", ncpu, "--quiet", "-o", "/work/he_hg19",
+          ])
+          he1_vcf = bench("happy-eval hg19 (static musl + --write-vcf)", [
+              "/opt/happy-eval",
+              "--truth", "/tmp/PG_NA12878_chr21.vcf.gz", "--query", "/tmp/NA12878_chr21.vcf.gz",
+              "--bed", "/tmp/PG_Conf_chr21.bed.gz", "--ref", "/tmp/chr21.fa", "--region", "chr21",
+              "--threads", ncpu, "--write-vcf", "--quiet", "-o", "/work/he_hg19_vcf",
+          ])
+
+          # 2. NA12878 chr21 hg38 GATK3 + exons stratification
+          h2_default = bench("hap.py 0.3.15 hg38 GATK3+exons (default)", [
+              "/opt/hap.py/bin/hap.py",
+              "/tmp/PG_NA12878_hg38-chr21.vcf.gz", "/tmp/NA12878-GATK3-chr21.vcf.gz",
+              "-f", "/tmp/PG_Conf_hg38-chr21.bed.gz", "-r", "/tmp/hg38.chr21.fa", "-l", "chr21",
+              "--engine=vcfeval", "--stratification", "/tmp/stratification.tsv",
+              "--threads", ncpu, "-o", "/work/happy_hg38_default",
+          ])
+          h2_warm = bench("hap.py 0.3.15 hg38 GATK3+exons (warm --no-roc)", [
+              "/opt/hap.py/bin/hap.py",
+              "/tmp/PG_NA12878_hg38-chr21.vcf.gz", "/tmp/NA12878-GATK3-chr21.vcf.gz",
+              "-f", "/tmp/PG_Conf_hg38-chr21.bed.gz", "-r", "/tmp/hg38.chr21.fa", "-l", "chr21",
+              "--engine=vcfeval", "--engine-vcfeval-template", "/tmp/hg38.chr21.sdf",
+              "--stratification", "/tmp/stratification.tsv",
+              "--threads", ncpu, "--no-roc", "-o", "/work/happy_hg38_warm",
+          ])
+          he2 = bench("happy-eval hg38 GATK3+exons (static musl)", [
+              "/opt/happy-eval",
+              "--truth", "/tmp/PG_NA12878_hg38-chr21.vcf.gz", "--query", "/tmp/NA12878-GATK3-chr21.vcf.gz",
+              "--bed", "/tmp/PG_Conf_hg38-chr21.bed.gz", "--ref", "/tmp/hg38.chr21.fa", "--region", "chr21",
+              "--stratifications", "/tmp/stratification.tsv",
+              "--threads", ncpu, "--quiet", "-o", "/work/he_hg38",
+          ])
+          he2_vcf = bench("happy-eval hg38 GATK3+exons (+ --write-vcf)", [
+              "/opt/happy-eval",
+              "--truth", "/tmp/PG_NA12878_hg38-chr21.vcf.gz", "--query", "/tmp/NA12878-GATK3-chr21.vcf.gz",
+              "--bed", "/tmp/PG_Conf_hg38-chr21.bed.gz", "--ref", "/tmp/hg38.chr21.fa", "--region", "chr21",
+              "--stratifications", "/tmp/stratification.tsv",
+              "--threads", ncpu, "--write-vcf", "--quiet", "-o", "/work/he_hg38_vcf",
+          ])
+
+          sys.stdout.write("\n=== SPEEDUP SUMMARY (native Linux x86_64, %s threads) ===\n" % ncpu)
+          sys.stdout.write("hg19 vs hap.py default:        %.1fx (%.2fs vs %.2fs) | RAM %.1fx less\n" % (
+              h1_default["wall_s"] / he1["wall_s"], h1_default["wall_s"], he1["wall_s"],
+              h1_default["max_rss_mb"] / he1["max_rss_mb"]))
+          sys.stdout.write("hg19 vs hap.py warm --no-roc:  %.1fx (%.2fs vs %.2fs) | RAM %.1fx less\n" % (
+              h1_warm["wall_s"] / he1["wall_s"], h1_warm["wall_s"], he1["wall_s"],
+              h1_warm["max_rss_mb"] / he1["max_rss_mb"]))
+          sys.stdout.write("hg38+exons vs hap.py default:  %.1fx (%.2fs vs %.2fs) | RAM %.1fx less\n" % (
+              h2_default["wall_s"] / he2["wall_s"], h2_default["wall_s"], he2["wall_s"],
+              h2_default["max_rss_mb"] / he2["max_rss_mb"]))
+          sys.stdout.write("hg38+exons vs hap.py warm:     %.1fx (%.2fs vs %.2fs) | RAM %.1fx less\n" % (
+              h2_warm["wall_s"] / he2["wall_s"], h2_warm["wall_s"], he2["wall_s"],
+              h2_warm["max_rss_mb"] / he2["max_rss_mb"]))
+          PYEOF
+          '
