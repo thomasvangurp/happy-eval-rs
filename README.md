@@ -19,14 +19,16 @@ cargo install happy-eval
 
 ## Benchmarks & Parity
 
-Measured on full human **chromosome 21** benchmarks from the official `hap.py` Platinum Genomes NA12878 corpus (`ALL` + `PASS` evaluation, `CONF` high-confidence BED, and `exons_hg38` stratification where applicable; Apple Silicon, default threads):
+Apples-to-apples wall-clock runtime and peak RSS measured inside the **exact same `linux/amd64` container (`--threads 4`)** on full human **chromosome 21** benchmarks from the official `hap.py` Platinum Genomes NA12878 corpus. `hap.py 0.3.15` (`--engine=vcfeval --no-roc`) was given a pre-built RTG `.sdf` template (excluding `rtg format` time):
 
-| Benchmark (chr21) | Truth / Query Variants | Wall-Clock Runtime | Peak RAM | SNP F1 (PASS) | Notes |
-|---|---:|---:|---:|---:|---|
-| **NA12878 hg19** (vs `hap.py --engine=vcfeval`) | 61k / 102k | **0.31 s** | **234 MB** | **0.94343** (vs `0.94345`) | Exact `TRUTH.TOTAL` (`52,494`), `TRUTH.TP` (`46,955`), `TRUTH.FN` (`5,539`), `QUERY.TOTAL` (`48,078`), Recall (`0.894483`) |
-| **NA12878 hg38 Freebayes** (+ exons) | 60k / 82k | **0.30 s** | **201 MB** | **0.98680** | Exact `SNP` `TRUTH.TOTAL` & `QUERY.UNK` |
-| **NA12878 hg38 Platypus** (+ exons) | 60k / 87k | **0.33 s** | **206 MB** | **0.95662** | Full `ALL` + `PASS` + exons |
-| **NA12878 hg38 GATK3** (+ exons) | 60k / 85k | **1.09 s** | **322 MB** | **0.99045** | Exact `SNP` `QUERY.UNK` (`20,405` ALL / `20,316` PASS) & `Frac_NA` (`0.288855` / `0.287962`) |
+| Benchmark (chr21, 4 threads, same `linux/amd64` container) | `hap.py 0.3.15` (`vcfeval`, warm SDF) | `happy-eval v0.2.2` (static musl) | Speedup | Peak RAM (`hap.py` → `happy-eval`) |
+|---|---:|---:|---:|---:|
+| **NA12878 hg19** (65k truth / 102k query, `CONF` BED) | 17.55 s | **0.78 s** *(1.18 s w/ `--write-vcf`)* | **22.4x** | 1,191 MB → **274 MB** (**4.4x less**) |
+| **NA12878 hg38 GATK3** (+ `exons_hg38` stratification) | 38.42 s | **2.19 s** *(2.39 s w/ `--write-vcf`)* | **17.5x** | 1,376 MB → **377 MB** (**3.7x less**) |
+
+Native Apple Silicon (`--threads 4` / default threads): **0.32 s / 0.29 s** on NA12878 hg19 chr21, **0.99 s** on NA12878 hg38 GATK3 + exons, **0.30 s** on Freebayes + exons, and **0.33 s** on Platypus + exons.
+
+**Concordance on NA12878 hg19 (`expected.vcfeval.summary.csv`)**: exact match on `SNP PASS` `TRUTH.TOTAL` (`52,494`), `TRUTH.TP` (`46,955`), `TRUTH.FN` (`5,539`), `QUERY.TOTAL` (`48,078`), `METRIC.Recall` (`0.894483`), and `SNP F1` `0.94343` vs `0.94345`.
 
 ### Reference Test Suite Parity
 `cargo test --release` executes **30 automated tests** in `<0.05 s`, including:
