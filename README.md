@@ -19,14 +19,14 @@ cargo install happy-eval
 
 ## Benchmarks & Parity
 
-Apples-to-apples wall-clock runtime and peak RSS measured inside the **exact same `linux/amd64` container (`--threads 4`)** on full human **chromosome 21** benchmarks from the official `hap.py` Platinum Genomes NA12878 corpus. `hap.py 0.3.15` (`--engine=vcfeval --no-roc`) was given a pre-built RTG `.sdf` template (excluding `rtg format` time):
+Measured apples-to-apples on **native Linux `x86_64`** (`AMD EPYC 9V74`, 4 vCPUs, `ubuntu-latest`, [reproducible GitHub Actions run](https://github.com/thomasvangurp/happy-eval-rs/actions/runs/47358316763)) on full human **chromosome 21** benchmarks from the official `hap.py` Platinum Genomes NA12878 corpus (`ALL` + `PASS`, `CONF` BED):
 
-| Benchmark (chr21, 4 threads, same `linux/amd64` container) | `hap.py 0.3.15` (`vcfeval`, warm SDF) | `happy-eval v0.2.2` (static musl) | Speedup | Peak RAM (`hap.py` → `happy-eval`) |
-|---|---:|---:|---:|---:|
-| **NA12878 hg19** (65k truth / 102k query, `CONF` BED) | 17.55 s | **0.78 s** *(1.18 s w/ `--write-vcf`)* | **22.4x** | 1,191 MB → **274 MB** (**4.4x less**) |
-| **NA12878 hg38 GATK3** (+ `exons_hg38` stratification) | 38.42 s | **2.19 s** *(2.39 s w/ `--write-vcf`)* | **17.5x** | 1,376 MB → **377 MB** (**3.7x less**) |
+| Benchmark (chr21, native Linux `x86_64`, 4 threads) | `hap.py 0.3.15` (`vcfeval`, default) | `hap.py 0.3.15` (`vcfeval`, warm SDF + `--no-roc`) | `happy-eval` (static musl) | Speedup (vs default / warm) | Peak RAM (`hap.py` → `happy-eval`) |
+|---|---:|---:|---:|---:|---:|
+| **NA12878 hg19** (65k truth / 102k query) | 53.25 s | 24.08 s | **1.24 s** *(1.53 s w/ `--write-vcf`)* | **43.1x / 19.5x** | 1,458 MB → **270 MB** (**5.4x less**) |
+| **NA12878 hg38 GATK3** (+ `exons_hg38`) | 150.83 s | 50.12 s | **3.77 s** *(4.05 s w/ `--write-vcf`)* | **40.0x / 13.3x** | 1,604 MB → **352 MB** (**4.6x less**) |
 
-Native Apple Silicon (`--threads 4` / default threads): **0.32 s / 0.29 s** on NA12878 hg19 chr21, **0.99 s** on NA12878 hg38 GATK3 + exons, **0.30 s** on Freebayes + exons, and **0.33 s** on Platypus + exons.
+*(Measured on `v0.2.2`; `main` includes fused per-contig `ALL`+`PASS` chunk reuse and `Rc<AlleleEdit>`, bringing native Apple Silicon chr21 timings to **0.21 s** on hg19 and **0.76 s** on hg38 GATK3 + exons.)*
 
 **Concordance on NA12878 hg19 (`expected.vcfeval.summary.csv`)**: exact match on `SNP PASS` `TRUTH.TOTAL` (`52,494`), `TRUTH.TP` (`46,955`), `TRUTH.FN` (`5,539`), `QUERY.TOTAL` (`48,078`), `METRIC.Recall` (`0.894483`), and `SNP F1` `0.94343` vs `0.94345`.
 
