@@ -1,0 +1,121 @@
+name: Update Homebrew tap
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to publish to Homebrew tap (e.g. v0.2.4); defaults to latest release"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  update-homebrew:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve release tag and fetch SHA256SUMS
+        id: meta
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ github.event.inputs.tag || github.event.release.tag_name }}"
+          if [ -z "$TAG" ]; then
+            TAG=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq '.tagName')
+          fi
+          VERSION="${TAG#v}"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "SHA256SUMS" --output SHA256SUMS
+          cat SHA256SUMS
+
+          SHA_MAC_ARM=$(awk '/happy-eval-macos-aarch64\.tar\.gz$/ {print $1}' SHA256SUMS)
+          SHA_MAC_X64=$(awk '/happy-eval-macos-x86_64\.tar\.gz$/ {print $1}' SHA256SUMS)
+          SHA_LIN_ARM=$(awk '/happy-eval-linux-aarch64\.tar\.gz$/ {print $1}' SHA256SUMS)
+          SHA_LIN_X64=$(awk '/happy-eval-linux-x86_64\.tar\.gz$/ {print $1}' SHA256SUMS)
+
+          for v in "$SHA_MAC_ARM" "$SHA_MAC_X64" "$SHA_LIN_ARM" "$SHA_LIN_X64"; do
+            if [ -z "$v" ]; then
+              echo "::error::Missing expected archive checksum in SHA256SUMS"
+              exit 1
+            fi
+          done
+
+          {
+            echo "tag=${TAG}"
+            echo "version=${VERSION}"
+            echo "sha_mac_arm=${SHA_MAC_ARM}"
+            echo "sha_mac_x64=${SHA_MAC_X64}"
+            echo "sha_lin_arm=${SHA_LIN_ARM}"
+            echo "sha_lin_x64=${SHA_LIN_X64}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Checkout thomasvangurp/homebrew-tap
+        uses: actions/checkout@v4
+        with:
+          repository: thomasvangurp/homebrew-tap
+          ssh-key: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+          path: homebrew-tap
+
+      - name: Render Formula/happy-eval.rb and push
+        run: |
+          cat > homebrew-tap/Formula/happy-eval.rb <<'EOF'
+          class HappyEval < Formula
+            desc "Fast, dependency-free pure-Rust replacement for hap.py and rtg vcfeval"
+            homepage "https://thomasvangurp.github.io/happy-eval-rs/"
+            version "__VERSION__"
+            license "MIT"
+
+            on_macos do
+              on_arm do
+                url "https://github.com/thomasvangurp/happy-eval-rs/releases/download/v#{version}/happy-eval-macos-aarch64.tar.gz"
+                sha256 "__SHA_MAC_ARM__"
+              end
+              on_intel do
+                url "https://github.com/thomasvangurp/happy-eval-rs/releases/download/v#{version}/happy-eval-macos-x86_64.tar.gz"
+                sha256 "__SHA_MAC_X64__"
+              end
+            end
+
+            on_linux do
+              on_arm do
+                url "https://github.com/thomasvangurp/happy-eval-rs/releases/download/v#{version}/happy-eval-linux-aarch64.tar.gz"
+                sha256 "__SHA_LIN_ARM__"
+              end
+              on_intel do
+                url "https://github.com/thomasvangurp/happy-eval-rs/releases/download/v#{version}/happy-eval-linux-x86_64.tar.gz"
+                sha256 "__SHA_LIN_X64__"
+              end
+            end
+
+            def install
+              bin.install "happy-eval"
+              doc.install "README.md", "LICENSE", "LICENSE-RTG.txt", "LICENSE-HAPPY.txt", "THIRD_PARTY_NOTICES.md"
+            end
+
+            test do
+              assert_match version.to_s, shell_output("#{bin}/happy-eval --version")
+            end
+          end
+          EOF
+
+          sed -i \
+            -e 's/^          //' \
+            -e "s/__VERSION__/${{ steps.meta.outputs.version }}/g" \
+            -e "s/__SHA_MAC_ARM__/${{ steps.meta.outputs.sha_mac_arm }}/g" \
+            -e "s/__SHA_MAC_X64__/${{ steps.meta.outputs.sha_mac_x64 }}/g" \
+            -e "s/__SHA_LIN_ARM__/${{ steps.meta.outputs.sha_lin_arm }}/g" \
+            -e "s/__SHA_LIN_X64__/${{ steps.meta.outputs.sha_lin_x64 }}/g" \
+            homebrew-tap/Formula/happy-eval.rb
+
+          cd homebrew-tap
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git diff --quiet Formula/happy-eval.rb; then
+            echo "Formula/happy-eval.rb is already up to date at v${{ steps.meta.outputs.version }}."
+            exit 0
+          fi
+          git add Formula/happy-eval.rb
+          git commit -m "Update happy-eval to v${{ steps.meta.outputs.version }}"
+          git push origin main
