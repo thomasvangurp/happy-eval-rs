@@ -1,8 +1,8 @@
 name: Publish to PyPI
 
 on:
-  release:
-    types: [published]
+  push:
+    tags: ["v*"]
   workflow_dispatch:
     inputs:
       publish:
@@ -75,7 +75,7 @@ jobs:
           path: dist
 
   publish:
-    if: github.event_name == 'release' || inputs.publish == true
+    if: github.event_name == 'push' || inputs.publish == true
     needs: [linux, macos, sdist]
     runs-on: ubuntu-latest
     environment: pypi

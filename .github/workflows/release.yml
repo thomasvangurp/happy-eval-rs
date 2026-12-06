@@ -6,6 +6,7 @@ on:
 
 permissions:
   contents: write
+  packages: write
 
 jobs:
   build:
@@ -69,3 +70,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/SHA256SUMS --repo "$GITHUB_REPOSITORY" --generate-notes --verify-tag
+
+  container:
+    needs: publish
+    uses: ./.github/workflows/container.yml
+    with:
+      tag: ${{ github.ref_name }}
+    secrets: inherit
+
+  homebrew:
+    needs: publish
+    uses: ./.github/workflows/homebrew.yml
+    with:
+      tag: ${{ github.ref_name }}
+    secrets: inherit
