@@ -9,8 +9,8 @@ process HAPPYEVAL {
 
     conda "${moduleDir}/environment.yml"
     container "${ workflow.containerEngine in ['singularity', 'apptainer'] && !task.ext.singularity_pull_docker_container ?
-        'docker://ghcr.io/thomasvangurp/happy-eval:0.2.3' :
-        'ghcr.io/thomasvangurp/happy-eval:0.2.3' }"
+        'docker://ghcr.io/thomasvangurp/happy-eval:0.2.4' :
+        'ghcr.io/thomasvangurp/happy-eval:0.2.4' }"
 
     input:
     tuple val(meta), path(query_vcf), path(truth_vcf), path(regions_bed)

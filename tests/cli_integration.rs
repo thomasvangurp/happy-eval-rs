@@ -259,3 +259,82 @@ fn cli_supports_targets_bed_filtering() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn annotated_vcf_emits_unpaired_unphased_hetalt_as_2_1() {
+    let dir = test_dir("hetalt_gt_order");
+    let fa_path = dir.join("ref.fa");
+    fs::write(&fa_path, ">chr1\nAACCTTGGAAACCCGGGTTT\n").unwrap();
+    fs::write(dir.join("ref.fa.fai"), "chr1\t20\t6\t20\t21\n").unwrap();
+
+    // Truth has a paired hetalt at pos 3 (C -> A,G 1/2), nothing at pos 7 or pos 12
+    let truth_vcf = dir.join("truth.vcf");
+    fs::write(
+        &truth_vcf,
+        concat!(
+            "##fileformat=VCFv4.2\n",
+            "##FORMAT=<ID=GT,Number=1,Type=String,Description=\"GT\">\n",
+            "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tTRUTH\n",
+            "chr1\t3\t.\tC\tA,G\t50\tPASS\t.\tGT\t1/2\n",
+        ),
+    )
+    .unwrap();
+
+    // Query has:
+    //  pos 3: paired hetalt 1/2 -> stays 1/2
+    //  pos 7: unpaired unphased hetalt 1/2 -> emitted as 2/1 (matching hap.py)
+    //  pos 12: unpaired phased hetalt 1|2 -> stays 1|2
+    let query_vcf = dir.join("query.vcf");
+    fs::write(
+        &query_vcf,
+        concat!(
+            "##fileformat=VCFv4.2\n",
+            "##FORMAT=<ID=GT,Number=1,Type=String,Description=\"GT\">\n",
+            "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tQUERY\n",
+            "chr1\t3\t.\tC\tA,G\t60\tPASS\t.\tGT\t1/2\n",
+            "chr1\t7\t.\tG\tA,T\t55\tPASS\t.\tGT\t1/2\n",
+            "chr1\t12\t.\tC\tA,T\t55\tPASS\t.\tGT\t1|2\n",
+        ),
+    )
+    .unwrap();
+
+    let out_prefix = dir.join("out");
+    let status = Command::new(env!("CARGO_BIN_EXE_happy-eval"))
+        .args([
+            "--truth",
+            truth_vcf.to_str().unwrap(),
+            "--query",
+            query_vcf.to_str().unwrap(),
+            "--ref",
+            fa_path.to_str().unwrap(),
+            "--write-vcf",
+            "-o",
+            out_prefix.to_str().unwrap(),
+            "--quiet",
+        ])
+        .status()
+        .unwrap();
+    assert!(status.success());
+
+    let gz_file = File::open(dir.join("out.vcf.gz")).unwrap();
+    let mut reader = bgzf::io::Reader::new(gz_file);
+    let mut vcf_text = String::new();
+    std::io::Read::read_to_string(&mut reader, &mut vcf_text).unwrap();
+
+    let mut pos_to_query_gt = std::collections::HashMap::new();
+    for line in vcf_text.lines() {
+        if line.starts_with('#') || line.is_empty() {
+            continue;
+        }
+        let cols: Vec<&str> = line.split('\t').collect();
+        let pos: u64 = cols[1].parse().unwrap();
+        let query_gt = cols[10].split(':').next().unwrap().to_owned();
+        pos_to_query_gt.insert(pos, query_gt);
+    }
+
+    assert_eq!(pos_to_query_gt.get(&3).map(String::as_str), Some("1/2"));
+    assert_eq!(pos_to_query_gt.get(&7).map(String::as_str), Some("2/1"));
+    assert_eq!(pos_to_query_gt.get(&12).map(String::as_str), Some("1|2"));
+
+    let _ = fs::remove_dir_all(&dir);
+}

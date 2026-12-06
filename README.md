@@ -36,7 +36,7 @@ A single static binary replacement for `hap.py` + `rtg vcfeval` — no Python 2,
 | **Static Binary** *(Linux & macOS)* | [GitHub Releases](https://github.com/thomasvangurp/happy-eval-rs/releases/latest) | `curl -LsSf https://raw.githubusercontent.com/thomasvangurp/happy-eval-rs/main/install.sh \| sh` |
 | **PyPI** *(manylinux & macOS wheels)* | [pypi.org/project/happy-eval](https://pypi.org/project/happy-eval/) | `pip install happy-eval` or `uvx happy-eval --version` |
 | **Homebrew** *(macOS & Linux)* | [thomasvangurp/homebrew-tap](https://github.com/thomasvangurp/homebrew-tap) | `brew install thomasvangurp/tap/happy-eval` |
-| **Container** *(Docker / Singularity / Nextflow)* | [ghcr.io/thomasvangurp/happy-eval](https://github.com/thomasvangurp/happy-eval-rs/pkgs/container/happy-eval) | `docker pull ghcr.io/thomasvangurp/happy-eval:0.2.3` |
+| **Container** *(Docker / Singularity / Nextflow)* | [ghcr.io/thomasvangurp/happy-eval](https://github.com/thomasvangurp/happy-eval-rs/pkgs/container/happy-eval) | `docker pull ghcr.io/thomasvangurp/happy-eval:0.2.4` |
 | **Cargo** *(Rust 1.85+)* | [crates.io/crates/happy-eval](https://crates.io/crates/happy-eval) | `cargo install happy-eval` |
 | **Documentation** | [thomasvangurp.github.io/happy-eval-rs](https://thomasvangurp.github.io/happy-eval-rs/) | Guides for `hap.py` migration, Nextflow, & MultiQC |
 | **Bioconda & `nf-core`** | [Bioconda PR #72835](https://github.com/bioconda/bioconda-recipes/pull/72835) | All 4 platforms green (awaiting merge); module ready in [`packaging/nf-core/`](packaging/nf-core/happyeval/) |

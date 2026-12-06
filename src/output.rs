@@ -844,10 +844,22 @@ pub fn write_annotated_vcf(
         }
     };
 
-    let format_sample = |v: &Variant, out: CallOutcome| -> String {
+    let format_sample = |v: &Variant, out: CallOutcome, is_unpaired_query: bool| -> String {
+        // hap.py's annotated VCF emits unpaired query-only unphased hetalt (1/2) FPs
+        // with descending allele order (2/1).
+        let gt_str = if is_unpaired_query
+            && !v.phased
+            && v.gt[0] > 0
+            && v.gt[1] > 0
+            && v.gt[0] < v.gt[1]
+        {
+            format!("{}/{}", v.gt[1], v.gt[0])
+        } else {
+            v.genotype_text()
+        };
         format!(
             "{}:{}:{}:{}:{}:{}",
-            v.genotype_text(),
+            gt_str,
             out.decision.as_str(),
             out.kind.as_str(),
             v.subtype().as_str(),
@@ -879,7 +891,7 @@ pub fn write_annotated_vcf(
             (
                 q_var.filter.as_str(),
                 qual_s,
-                format_sample(q_var, q_out),
+                format_sample(q_var, q_out, false),
                 t_out.in_conf || q_out.in_conf,
             )
         } else {
@@ -904,7 +916,7 @@ pub fn write_annotated_vcf(
             qual_str,
             filter_str,
             info,
-            format_sample(t_var, t_out),
+            format_sample(t_var, t_out, false),
             q_col,
         );
         let rank = contig_rank.get(t_var.chrom.as_str()).copied().unwrap_or(usize::MAX);
@@ -931,7 +943,7 @@ pub fn write_annotated_vcf(
             qual_s,
             q_var.filter,
             info,
-            format_sample(q_var, q_out),
+            format_sample(q_var, q_out, true),
         );
         let rank = contig_rank.get(q_var.chrom.as_str()).copied().unwrap_or(usize::MAX);
         rows.push((rank, q_var.start, line));

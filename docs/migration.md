@@ -38,7 +38,7 @@ multiqc results/
 
 ```groovy
 process HAPPY_EVAL {
-    container 'ghcr.io/thomasvangurp/happy-eval:0.2.3'
+    container 'ghcr.io/thomasvangurp/happy-eval:0.2.4'
 
     input:
     tuple val(meta), path(query_vcf), path(truth_vcf), path(conf_bed)
