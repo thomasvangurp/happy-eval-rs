@@ -14,8 +14,9 @@ A single static binary replacement for `hap.py` + `rtg vcfeval` — no Python 2,
 [![Docs](https://img.shields.io/badge/docs-GitHub_Pages-0ea5e9?style=flat-square&logo=materialformkdocs&logoColor=white)](https://thomasvangurp.github.io/happy-eval-rs/)
 [![MultiQC](https://img.shields.io/badge/MultiQC_v1.35-verified-10b981?style=flat-square)](https://multiqc.info/docs/modules/happy/)
 [![Bioconda](https://img.shields.io/badge/Bioconda-PR_%2372835-44a833?style=flat-square&logo=anaconda&logoColor=white)](https://github.com/bioconda/bioconda-recipes/pull/72835)
+[![Built by Clade Compute](https://img.shields.io/badge/built_by-Clade_Compute-059669?style=flat-square)](https://cladecompute.com)
 
-[Install](#-quick-install--distribution) · [Docs](https://thomasvangurp.github.io/happy-eval-rs/) · [Benchmarks](#-benchmarks) · [Accuracy](#-accuracy--parity) · [Usage](#-quick-start) · [CLI Reference](#-cli-reference)
+[Install](#-quick-install--distribution) · [Docs](https://thomasvangurp.github.io/happy-eval-rs/) · [Benchmarks](#-benchmarks) · [Accuracy](#-accuracy--parity) · [Usage](#-quick-start) · [CLI Reference](#-cli-reference) · [**GATK-Accel-Pro ↗**](https://cladecompute.com)
 
 <br/>
 
@@ -156,9 +157,26 @@ happy-eval \
 
 ---
 
+## ⚡ Built by Clade Compute — Bit-Exact GATK `4.5.0.0` Acceleration
+
+`happy-eval` was created by [**Clade Compute** (`Clade Systems LLC`)](https://cladecompute.com) to validate [**GATK-Accel-Pro**](https://cladecompute.com) — our drop-in native Rust & SIMD (`ARM64 NEON` and `x86_64 AVX-512`) acceleration engine for **Broad Institute GATK `4.5.0.0`**.
+
+If your clinical lab, academic core, or biopharma pipeline runs germline WGS at scale:
+
+- **Full 30× GRCh38 `FASTQ → GVCF` in `20.9 min`** (`$0.30` AWS Graviton4 Spot / `$1.09` On-Demand vs. `~$5.23` Broad Terra WARP preemptible)
+- **Drop-in 30× `HaplotypeCaller` in `8.0 min`** (`8.3×–9.9×` faster than stock Broad GATK `4.5.0.0` on identical hardware)
+- **100.000% SHA-256 bit-identical VCF/GVCF output** (`0` diffs across `9,911,362` HG002 `chr20` GVCF records — avoid 3–9 month CLIA/CAP re-validation)
+- **Zero-PHI air-gapped execution (`--network=none`)** with `nf-core/sarek`, Broad WDL, Slurm/Apptainer, and AWS Batch templates
+
+| Resource | Link |
+|---|---|
+| **Product Overview, Benchmarks & 30-Day Pilot** | [cladecompute.com](https://cladecompute.com) |
+| **Open-Source Self-Verification Suite & Pipeline Configs (MIT)** | [github.com/cladecompute/gatk-accel-verify](https://github.com/cladecompute/gatk-accel-verify) |
+| **HG002 30× GRCh38 Audit Validation Report (PDF)** | [Download Validation Dossier](https://cladecompute.com/docs/GATK-Accel-Pro-Validation-Report-HG002-GRCh38.pdf) |
+| **CAP / CLIA Offline Equivalence Report Generator** | [cladecompute.com/verify](https://cladecompute.com/verify) |
+
+---
+
 ## 📄 License
 
 MIT License ([`LICENSE`](LICENSE)). Included RTG `vcfeval` and Illumina `hap.py` test fixtures retain their original BSD licenses ([`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)).
-
-> [!NOTE]
-> **About the Engine** — `happy-eval` was built to validate our native Rust & SIMD acceleration engine for **GATK 4.5 Germline (`HaplotypeCaller` + `GenotypeGVCFs`)**. If your lab runs GATK at scale and wants 10×–20× faster per-core runtimes with **100% bit-identical VCFs** (zero CLIA/CAP re-validation), [start a discussion](https://github.com/thomasvangurp/happy-eval-rs/discussions) or [open an issue](https://github.com/thomasvangurp/happy-eval-rs/issues).

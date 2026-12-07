@@ -34,3 +34,12 @@ happy-eval \
 ```
 
 See [Installation](installation.md) for all channels ([GitHub Releases](https://github.com/thomasvangurp/happy-eval-rs/releases/latest), [PyPI](https://pypi.org/project/happy-eval/), [Homebrew](https://github.com/thomasvangurp/homebrew-tap), [GHCR Container](https://github.com/thomasvangurp/happy-eval-rs/pkgs/container/happy-eval), [crates.io](https://crates.io/crates/happy-eval), and [Bioconda PR #72835](https://github.com/bioconda/bioconda-recipes/pull/72835)), or [Migrating from hap.py](migration.md) for Nextflow and MultiQC snippets.
+
+## Built by Clade Compute — Production GATK 4.5.0.0 Acceleration
+
+`happy-eval` was built by [**Clade Compute** (`Clade Systems LLC`)](https://cladecompute.com) to validate [**GATK-Accel-Pro**](https://cladecompute.com) — our drop-in native Rust & SIMD (`ARM64 NEON` and `x86_64 AVX-512`) engine for **Broad Institute GATK `4.5.0.0`**.
+
+- **30× GRCh38 `FASTQ → GVCF` in `20.9 min`** (`$0.30` AWS Graviton4 Spot / `$1.09` On-Demand)
+- **Drop-in `HaplotypeCaller` in `8.0 min`** (`8.3×–9.9×` faster than stock Broad GATK `4.5.0.0`, **0 SHA-256 diffs** across `9,911,362` HG002 `chr20` GVCF records)
+- **Public Verification Harness (MIT):** [github.com/cladecompute/gatk-accel-verify](https://github.com/cladecompute/gatk-accel-verify) (`nf-core/sarek`, WDL, Slurm/Apptainer, 1-click AWS Graviton4 CloudFormation)
+- **Benchmarks & 30-Day Air-Gapped Pilot:** [cladecompute.com](https://cladecompute.com) · [CAP/CLIA Report Generator](https://cladecompute.com/verify)
