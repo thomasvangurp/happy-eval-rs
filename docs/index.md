@@ -41,5 +41,5 @@ See [Installation](installation.md) for all channels ([GitHub Releases](https://
 
 - **30× GRCh38 `FASTQ → GVCF` in `20.9 min`** (`$0.30` AWS Graviton4 Spot / `$1.09` On-Demand)
 - **Drop-in `HaplotypeCaller` in `8.0 min`** (`8.3×–9.9×` faster than stock Broad GATK `4.5.0.0`, **0 SHA-256 diffs** across `9,911,362` HG002 `chr20` GVCF records)
-- **Public Verification Harness (MIT):** [github.com/cladecompute/gatk-accel-verify](https://github.com/cladecompute/gatk-accel-verify) (`nf-core/sarek`, WDL, Slurm/Apptainer, 1-click AWS Graviton4 CloudFormation)
+- **Public Verification Harness (MIT):** [github.com/cladecompute/cladecall-verify](https://github.com/cladecompute/cladecall-verify) (`nf-core/sarek`, WDL, Slurm/Apptainer, 1-click AWS Graviton4 CloudFormation)
 - **Benchmarks & 30-Day Air-Gapped Pilot:** [cladecompute.com](https://cladecompute.com) · [CAP/CLIA Report Generator](https://cladecompute.com/verify)

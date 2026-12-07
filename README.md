@@ -171,8 +171,8 @@ If your clinical lab, academic core, or biopharma pipeline runs germline WGS at 
 | Resource | Link |
 |---|---|
 | **Product Overview, Benchmarks & 30-Day Pilot** | [cladecompute.com](https://cladecompute.com) |
-| **Open-Source Self-Verification Suite & Pipeline Configs (MIT)** | [github.com/cladecompute/gatk-accel-verify](https://github.com/cladecompute/gatk-accel-verify) |
-| **HG002 30× GRCh38 Audit Validation Report (PDF)** | [Download Validation Dossier](https://cladecompute.com/docs/GATK-Accel-Pro-Validation-Report-HG002-GRCh38.pdf) |
+| **Open-Source Self-Verification Suite & Pipeline Configs (MIT)** | [github.com/cladecompute/cladecall-verify](https://github.com/cladecompute/cladecall-verify) |
+| **HG002 30× GRCh38 Audit Validation Report (PDF)** | [Download Validation Dossier](https://cladecompute.com/docs/CladeCall-Validation-Report-HG002-GRCh38.pdf) |
 | **CAP / CLIA Offline Equivalence Report Generator** | [cladecompute.com/verify](https://cladecompute.com/verify) |
 
 ---
