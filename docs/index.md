@@ -37,7 +37,7 @@ See [Installation](installation.md) for all channels ([GitHub Releases](https://
 
 ## Built by Clade Compute — Production GATK 4.5.0.0 Acceleration
 
-`happy-eval` was built by [**Clade Compute** (`Clade Systems LLC`)](https://cladecompute.com) to validate [**GATK-Accel-Pro**](https://cladecompute.com) — our drop-in native Rust & SIMD (`ARM64 NEON` and `x86_64 AVX-512`) engine for **Broad Institute GATK `4.5.0.0`**.
+`happy-eval` was built by [**Clade Compute** (`Clade Systems LLC`)](https://cladecompute.com) to validate [**CladeCall**](https://cladecompute.com) — our drop-in native Rust & SIMD (`ARM64 NEON` and `x86_64 AVX-512`) engine for **Broad Institute GATK `4.5.0.0`**.
 
 - **30× GRCh38 `FASTQ → GVCF` in `20.9 min`** (`$0.30` AWS Graviton4 Spot / `$1.09` On-Demand)
 - **Drop-in `HaplotypeCaller` in `8.0 min`** (`8.3×–9.9×` faster than stock Broad GATK `4.5.0.0`, **0 SHA-256 diffs** across `9,911,362` HG002 `chr20` GVCF records)

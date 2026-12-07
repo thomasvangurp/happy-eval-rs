@@ -16,7 +16,7 @@ A single static binary replacement for `hap.py` + `rtg vcfeval` — no Python 2,
 [![Bioconda](https://img.shields.io/badge/Bioconda-PR_%2372835-44a833?style=flat-square&logo=anaconda&logoColor=white)](https://github.com/bioconda/bioconda-recipes/pull/72835)
 [![Built by Clade Compute](https://img.shields.io/badge/built_by-Clade_Compute-059669?style=flat-square)](https://cladecompute.com)
 
-[Install](#-quick-install--distribution) · [Docs](https://thomasvangurp.github.io/happy-eval-rs/) · [Benchmarks](#-benchmarks) · [Accuracy](#-accuracy--parity) · [Usage](#-quick-start) · [CLI Reference](#-cli-reference) · [**GATK-Accel-Pro ↗**](https://cladecompute.com)
+[Install](#-quick-install--distribution) · [Docs](https://thomasvangurp.github.io/happy-eval-rs/) · [Benchmarks](#-benchmarks) · [Accuracy](#-accuracy--parity) · [Usage](#-quick-start) · [CLI Reference](#-cli-reference) · [**CladeCall ↗**](https://cladecompute.com)
 
 <br/>
 
@@ -159,7 +159,7 @@ happy-eval \
 
 ## ⚡ Built by Clade Compute — Bit-Exact GATK `4.5.0.0` Acceleration
 
-`happy-eval` was created by [**Clade Compute** (`Clade Systems LLC`)](https://cladecompute.com) to validate [**GATK-Accel-Pro**](https://cladecompute.com) — our drop-in native Rust & SIMD (`ARM64 NEON` and `x86_64 AVX-512`) acceleration engine for **Broad Institute GATK `4.5.0.0`**.
+`happy-eval` was created by [**Clade Compute** (`Clade Systems LLC`)](https://cladecompute.com) to validate [**CladeCall**](https://cladecompute.com) — our drop-in native Rust & SIMD (`ARM64 NEON` and `x86_64 AVX-512`) acceleration engine for **Broad Institute GATK `4.5.0.0`**.
 
 If your clinical lab, academic core, or biopharma pipeline runs germline WGS at scale:
 
