@@ -163,9 +163,9 @@ happy-eval \
 
 If your clinical lab, academic core, or biopharma pipeline runs germline WGS at scale:
 
-- **Full 30× GRCh38 `FASTQ → GVCF` in `20.9 min`** (`$0.30` AWS Graviton4 Spot / `$1.09` On-Demand vs. `~$5.23` Broad Terra WARP preemptible)
-- **Drop-in 30× `HaplotypeCaller` in `8.0 min`** (`8.3×–9.9×` faster than stock Broad GATK `4.5.0.0` on identical hardware)
-- **100.000% SHA-256 bit-identical VCF/GVCF output** (`0` diffs across `9,911,362` HG002 `chr20` GVCF records — avoid 3–9 month CLIA/CAP re-validation)
+- **Full 30× GRCh38 optional BQSR-free `FASTQ → GVCF` in `20.90 min`** (`$0.30` AWS Graviton4 Spot / `$1.09` On-Demand; excl. 124 s ref index)
+- **Drop-in 30× `HaplotypeCaller` in `8.01 min`** (`8.31×–9.86×` live `chr20` parity vs. stock pure-Java Broad GATK `4.5.0.0` on Graviton4; `2.90×–2.99×` vs. Intel GKL on x86_64)
+- **100.000% SHA-256 bit-identical VCF/GVCF output** (`0` diffs across `9,911,362` HG002 `chr20` GVCF records — concrete equivalence evidence for Laboratory Director change control under CLIA/CAP & ISO 15189:2022)
 - **Zero-PHI air-gapped execution (`--network=none`)** with `nf-core/sarek`, Broad WDL, Slurm/Apptainer, and AWS Batch templates
 
 | Resource | Link |
