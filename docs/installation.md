@@ -26,11 +26,11 @@ Multi-arch (`linux/amd64` + `linux/arm64`) Alpine image including `bash` and `pr
 
 ```bash
 # Docker
-docker pull ghcr.io/thomasvangurp/happy-eval:0.2.4
-docker run --rm ghcr.io/thomasvangurp/happy-eval:0.2.4 happy-eval --version
+docker pull ghcr.io/thomasvangurp/happy-eval:0.2.5
+docker run --rm ghcr.io/thomasvangurp/happy-eval:0.2.5 happy-eval --version
 
 # Singularity / Apptainer
-singularity exec docker://ghcr.io/thomasvangurp/happy-eval:0.2.4 happy-eval --version
+singularity exec docker://ghcr.io/thomasvangurp/happy-eval:0.2.5 happy-eval --version
 ```
 
 ## Cargo (`crates.io`)

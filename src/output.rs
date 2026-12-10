@@ -844,19 +844,7 @@ pub fn write_annotated_vcf(
         }
     };
 
-    let format_sample = |v: &Variant, out: CallOutcome, is_unpaired_query: bool| -> String {
-        // hap.py's annotated VCF emits unpaired query-only unphased hetalt (1/2) FPs
-        // with descending allele order (2/1).
-        let gt_str = if is_unpaired_query
-            && !v.phased
-            && v.gt[0] > 0
-            && v.gt[1] > 0
-            && v.gt[0] < v.gt[1]
-        {
-            format!("{}/{}", v.gt[1], v.gt[0])
-        } else {
-            v.genotype_text()
-        };
+    let format_sample_with_gt = |v: &Variant, out: CallOutcome, gt_str: String| -> String {
         format!(
             "{}:{}:{}:{}:{}:{}",
             gt_str,
@@ -866,6 +854,52 @@ pub fn write_annotated_vcf(
             v.variant_type().as_str(),
             v.location_type().as_str()
         )
+    };
+
+    // Normalize an unpaired query record's ALT ordering and GT indices to match
+    // hap.py annotated VCF output:
+    // - Multiallelic ALTs are sorted ascending by (len(alt), alt).
+    // - GT allele indices are remapped to the sorted ALT order.
+    // - Unphased hetalt calls (a/b with a > 0, b > 0, a != b) are emitted in
+    //   descending allele index order (max/min, e.g. 2/1) so the first GT allele
+    //   is always the (len, lex)-largest called ALT allele regardless of input
+    //   VCF ALT order.
+    let format_unpaired_query_alts_and_gt = |v: &Variant| -> (String, String) {
+        if v.alternates.len() <= 1 {
+            return (v.alternate_text(), v.genotype_text());
+        }
+        let mut order: Vec<usize> = (0..v.alternates.len()).collect();
+        order.sort_by(|&i, &j| {
+            v.alternates[i]
+                .len()
+                .cmp(&v.alternates[j].len())
+                .then_with(|| v.alternates[i].cmp(&v.alternates[j]))
+        });
+        let mut old_to_new = vec![0usize; v.alternates.len()];
+        for (new_idx, &old_idx) in order.iter().enumerate() {
+            old_to_new[old_idx] = new_idx + 1;
+        }
+        let remap = |allele: usize| -> usize {
+            if allele == 0 {
+                0
+            } else {
+                old_to_new.get(allele - 1).copied().unwrap_or(allele)
+            }
+        };
+        let a = remap(v.gt[0]);
+        let b = remap(v.gt[1]);
+        let gt_str = if !v.phased && a > 0 && b > 0 && a != b {
+            format!("{}/{}", a.max(b), a.min(b))
+        } else {
+            let sep = if v.phased { "|" } else { "/" };
+            format!("{a}{sep}{b}")
+        };
+        let alt_text = order
+            .iter()
+            .map(|&idx| String::from_utf8_lossy(&v.alternates[idx]))
+            .collect::<Vec<_>>()
+            .join(",");
+        (alt_text, gt_str)
     };
 
     for (t_idx, t_var) in result.truth.iter().enumerate() {
@@ -891,7 +925,7 @@ pub fn write_annotated_vcf(
             (
                 q_var.filter.as_str(),
                 qual_s,
-                format_sample(q_var, q_out, false),
+                format_sample_with_gt(q_var, q_out, q_var.genotype_text()),
                 t_out.in_conf || q_out.in_conf,
             )
         } else {
@@ -916,7 +950,7 @@ pub fn write_annotated_vcf(
             qual_str,
             filter_str,
             info,
-            format_sample(t_var, t_out, false),
+            format_sample_with_gt(t_var, t_out, t_var.genotype_text()),
             q_col,
         );
         let rank = contig_rank.get(t_var.chrom.as_str()).copied().unwrap_or(usize::MAX);
@@ -934,16 +968,17 @@ pub fn write_annotated_vcf(
             .map(|v| format!("{v:.2}"))
             .unwrap_or_else(|| ".".to_owned());
         let info = format_regions(q_var, q_out.in_conf);
+        let (alt_text, gt_str) = format_unpaired_query_alts_and_gt(q_var);
         let line = format!(
             "{}\t{}\t.\t{}\t{}\t{}\t{}\t{}\tGT:BD:BK:BI:BVT:BLT\t./.:.:.:.:.:.\t{}\n",
             q_var.chrom,
             q_var.start + 1,
             String::from_utf8_lossy(&q_var.reference),
-            q_var.alternate_text(),
+            alt_text,
             qual_s,
             q_var.filter,
             info,
-            format_sample(q_var, q_out, true),
+            format_sample_with_gt(q_var, q_out, gt_str),
         );
         let rank = contig_rank.get(q_var.chrom.as_str()).copied().unwrap_or(usize::MAX);
         rows.push((rank, q_var.start, line));

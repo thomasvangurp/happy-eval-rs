@@ -4,4 +4,4 @@ channels:
   - conda-forge
   - bioconda
 dependencies:
-  - bioconda::happy-eval=0.2.4
+  - bioconda::happy-eval=0.2.5

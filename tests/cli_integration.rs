@@ -281,9 +281,12 @@ fn annotated_vcf_emits_unpaired_unphased_hetalt_as_2_1() {
     .unwrap();
 
     // Query has:
-    //  pos 3: paired hetalt 1/2 -> stays 1/2
-    //  pos 7: unpaired unphased hetalt 1/2 -> emitted as 2/1 (matching hap.py)
-    //  pos 12: unpaired phased hetalt 1|2 -> stays 1|2
+    //  pos 3: paired hetalt 1/2 -> stays A,G 1/2
+    //  pos 7: unpaired unphased hetalt 1/2 (already sorted) -> emitted as A,T 2/1
+    //  pos 10: unpaired unphased reversed-length hetalt C -> CTT,CT 1/2 -> sorted to CT,CTT 2/1
+    //  pos 12: unpaired phased hetalt C -> A,T 1|2 -> stays A,T 1|2
+    //  pos 14: unpaired phased reversed-length hetalt C -> CTT,CT 1|2 -> sorted to CT,CTT 2|1
+    //  pos 16: unpaired unphased equal-length reversed-lex hetalt G -> ATT,ATC 2/1 -> sorted to ATC,ATT 2/1
     let query_vcf = dir.join("query.vcf");
     fs::write(
         &query_vcf,
@@ -293,7 +296,10 @@ fn annotated_vcf_emits_unpaired_unphased_hetalt_as_2_1() {
             "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tQUERY\n",
             "chr1\t3\t.\tC\tA,G\t60\tPASS\t.\tGT\t1/2\n",
             "chr1\t7\t.\tG\tA,T\t55\tPASS\t.\tGT\t1/2\n",
+            "chr1\t10\t.\tA\tATT,AT\t55\tPASS\t.\tGT\t1/2\n",
             "chr1\t12\t.\tC\tA,T\t55\tPASS\t.\tGT\t1|2\n",
+            "chr1\t14\t.\tC\tCTT,CT\t55\tPASS\t.\tGT\t1|2\n",
+            "chr1\t16\t.\tG\tGTT,GTC\t55\tPASS\t.\tGT\t2/1\n",
         ),
     )
     .unwrap();
@@ -321,20 +327,24 @@ fn annotated_vcf_emits_unpaired_unphased_hetalt_as_2_1() {
     let mut vcf_text = String::new();
     std::io::Read::read_to_string(&mut reader, &mut vcf_text).unwrap();
 
-    let mut pos_to_query_gt = std::collections::HashMap::new();
+    let mut pos_to_alt_gt = std::collections::HashMap::new();
     for line in vcf_text.lines() {
         if line.starts_with('#') || line.is_empty() {
             continue;
         }
         let cols: Vec<&str> = line.split('\t').collect();
         let pos: u64 = cols[1].parse().unwrap();
+        let alt = cols[4].to_owned();
         let query_gt = cols[10].split(':').next().unwrap().to_owned();
-        pos_to_query_gt.insert(pos, query_gt);
+        pos_to_alt_gt.insert(pos, (alt, query_gt));
     }
 
-    assert_eq!(pos_to_query_gt.get(&3).map(String::as_str), Some("1/2"));
-    assert_eq!(pos_to_query_gt.get(&7).map(String::as_str), Some("2/1"));
-    assert_eq!(pos_to_query_gt.get(&12).map(String::as_str), Some("1|2"));
+    assert_eq!(pos_to_alt_gt.get(&3), Some(&("A,G".to_owned(), "1/2".to_owned())));
+    assert_eq!(pos_to_alt_gt.get(&7), Some(&("A,T".to_owned(), "2/1".to_owned())));
+    assert_eq!(pos_to_alt_gt.get(&10), Some(&("AT,ATT".to_owned(), "2/1".to_owned())));
+    assert_eq!(pos_to_alt_gt.get(&12), Some(&("A,T".to_owned(), "1|2".to_owned())));
+    assert_eq!(pos_to_alt_gt.get(&14), Some(&("CT,CTT".to_owned(), "2|1".to_owned())));
+    assert_eq!(pos_to_alt_gt.get(&16), Some(&("GTC,GTT".to_owned(), "2/1".to_owned())));
 
     let _ = fs::remove_dir_all(&dir);
 }

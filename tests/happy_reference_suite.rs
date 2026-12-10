@@ -138,6 +138,7 @@ fn happy_reference_fp_region_accuracy() {
             fx.join("fp.bed").to_str().unwrap(),
             "--region",
             "chrQ",
+            "--write-vcf",
             "-o",
             prefix.to_str().unwrap(),
             "--quiet",
@@ -161,6 +162,31 @@ fn happy_reference_fp_region_accuracy() {
             "METRIC.Precision",
             "METRIC.Frac_NA",
         ],
+    );
+
+    // Verify annotated VCF normalizes unpaired multiallelic query chrQ:110 A->ATT,ATC (2/1)
+    // to A->ATC,ATT (2/1), matching hap.py expected.vcf line 9.
+    let mut vcf_text = String::new();
+    std::io::Read::read_to_string(
+        &mut bgzf::io::Reader::new(File::open(out_dir.join("out.vcf.gz")).unwrap()),
+        &mut vcf_text,
+    )
+    .unwrap();
+    let has_normalized_110 = vcf_text.lines().any(|line| {
+        if line.starts_with('#') {
+            return false;
+        }
+        let cols: Vec<&str> = line.split('\t').collect();
+        cols.len() >= 11
+            && cols[0] == "chrQ"
+            && cols[1] == "110"
+            && cols[3] == "A"
+            && cols[4] == "ATC,ATT"
+            && cols[10].starts_with("2/1:TP:")
+    });
+    assert!(
+        has_normalized_110,
+        "expected chrQ:110 A->ATC,ATT 2/1:TP in annotated VCF, got:\n{vcf_text}"
     );
 
     let _ = fs::remove_dir_all(&out_dir);
