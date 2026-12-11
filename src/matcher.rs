@@ -1521,14 +1521,20 @@ fn default_query_outcome(variant: &Variant, conf_bed: Option<&BedRegions>) -> Ca
     }
 }
 
-/// Run the full 3-stage GA4GH classification (genotype match, squash-ploidy
-/// `FP.gt`, and local overlap `FP.al`) on one independent safe-gap chunk.
+/// Run GA4GH classification on one independent safe-gap chunk.
+///
+/// In standard diploid mode (`squash_ploidy = false`), runs the full 3-stage
+/// pipeline (genotype-exact match, squash-ploidy `FP.gt`, local overlap `FP.al`).
+/// In somatic / `--squash-ploidy` mode (`squash_ploidy = true`), Pass 1 matches
+/// alleles regardless of zygosity (`BD=TP`, `BK=am`), skipping Pass 2 while
+/// retaining Pass 3 (`BK=lm` / `FP.al`).
 fn evaluate_chunk(
     truth: &[Variant],
     query: &[Variant],
     ref_seq: &[u8],
     conf_bed: Option<&BedRegions>,
     max_paths: usize,
+    squash_ploidy: bool,
 ) -> (Vec<CallOutcome>, Vec<CallOutcome>) {
     let mut t_outcomes: Vec<CallOutcome> = truth
         .iter()
@@ -1543,46 +1549,56 @@ fn evaluate_chunk(
         return (t_outcomes, q_outcomes);
     }
 
-    // Pass 1: Genotype-exact haplotype matching (BD=TP, BK=gm).
-    let (t_tp, q_tp) = match_contig_slice_with_fallback(truth, query, ref_seq, max_paths, false);
+    // Pass 1: Haplotype matching (genotype-exact by default, or allele-level
+    // when `--squash-ploidy` is enabled).
+    let (t_tp, q_tp) =
+        match_contig_slice_with_fallback(truth, query, ref_seq, max_paths, squash_ploidy);
+    let tp_kind = if squash_ploidy {
+        MatchKind::AlleleMatch
+    } else {
+        MatchKind::GenotypeMatch
+    };
     for (i, &matched) in t_tp.iter().enumerate() {
         if matched && t_outcomes[i].in_conf {
             t_outcomes[i].decision = Decision::Tp;
-            t_outcomes[i].kind = MatchKind::GenotypeMatch;
+            t_outcomes[i].kind = tp_kind;
         }
     }
     for (i, &matched) in q_tp.iter().enumerate() {
         if matched && q_outcomes[i].in_conf {
             q_outcomes[i].decision = Decision::Tp;
-            q_outcomes[i].kind = MatchKind::GenotypeMatch;
+            q_outcomes[i].kind = tp_kind;
         }
     }
 
     // Pass 2: Squash-ploidy allele matching on remaining unmatched in-CONF
-    // variants to classify genotype mismatches (BK=am -> FP.gt).
-    let rem_t_idx: Vec<usize> = t_tp
-        .iter()
-        .enumerate()
-        .filter_map(|(i, &m)| (!m && t_outcomes[i].in_conf).then_some(i))
-        .collect();
-    let rem_q_idx: Vec<usize> = q_tp
-        .iter()
-        .enumerate()
-        .filter_map(|(i, &m)| (!m && q_outcomes[i].in_conf).then_some(i))
-        .collect();
-    if !rem_t_idx.is_empty() && !rem_q_idx.is_empty() {
-        let rem_truth: Vec<Variant> = rem_t_idx.iter().map(|&i| truth[i].clone()).collect();
-        let rem_query: Vec<Variant> = rem_q_idx.iter().map(|&i| query[i].clone()).collect();
-        let (t_am, q_am) =
-            match_contig_slice_with_fallback(&rem_truth, &rem_query, ref_seq, max_paths, true);
-        for (&orig_i, &matched) in rem_t_idx.iter().zip(&t_am) {
-            if matched {
-                t_outcomes[orig_i].kind = MatchKind::AlleleMatch;
+    // variants to classify genotype mismatches (BK=am -> FP.gt). Skipped when
+    // Pass 1 already ran with `squash_ploidy = true`.
+    if !squash_ploidy {
+        let rem_t_idx: Vec<usize> = t_tp
+            .iter()
+            .enumerate()
+            .filter_map(|(i, &m)| (!m && t_outcomes[i].in_conf).then_some(i))
+            .collect();
+        let rem_q_idx: Vec<usize> = q_tp
+            .iter()
+            .enumerate()
+            .filter_map(|(i, &m)| (!m && q_outcomes[i].in_conf).then_some(i))
+            .collect();
+        if !rem_t_idx.is_empty() && !rem_q_idx.is_empty() {
+            let rem_truth: Vec<Variant> = rem_t_idx.iter().map(|&i| truth[i].clone()).collect();
+            let rem_query: Vec<Variant> = rem_q_idx.iter().map(|&i| query[i].clone()).collect();
+            let (t_am, q_am) =
+                match_contig_slice_with_fallback(&rem_truth, &rem_query, ref_seq, max_paths, true);
+            for (&orig_i, &matched) in rem_t_idx.iter().zip(&t_am) {
+                if matched {
+                    t_outcomes[orig_i].kind = MatchKind::AlleleMatch;
+                }
             }
-        }
-        for (&orig_i, &matched) in rem_q_idx.iter().zip(&q_am) {
-            if matched {
-                q_outcomes[orig_i].kind = MatchKind::AlleleMatch;
+            for (&orig_i, &matched) in rem_q_idx.iter().zip(&q_am) {
+                if matched {
+                    q_outcomes[orig_i].kind = MatchKind::AlleleMatch;
+                }
             }
         }
     }
@@ -1624,6 +1640,7 @@ fn evaluate_fused(
     conf_bed: Option<&BedRegions>,
     pass_only: bool,
     max_paths: usize,
+    squash_ploidy: bool,
 ) -> Result<Vec<EvalPassResult>> {
     let mut truth_by_contig: HashMap<&str, Vec<usize>> = HashMap::new();
     for (idx, v) in truth.iter().enumerate() {
@@ -1714,8 +1731,14 @@ fn evaluate_fused(
                     .map(|((ts, te), (qs, qe))| {
                         let t_slice = &contig_truth[ts..te];
                         let q_slice = &contig_query[qs..qe];
-                        let (c_all_t, c_all_q) =
-                            evaluate_chunk(t_slice, q_slice, &ref_seq, conf_bed, max_paths);
+                        let (c_all_t, c_all_q) = evaluate_chunk(
+                            t_slice,
+                            q_slice,
+                            &ref_seq,
+                            conf_bed,
+                            max_paths,
+                            squash_ploidy,
+                        );
 
                         if pass_only {
                             return ChunkDualOutcomes {
@@ -1756,6 +1779,7 @@ fn evaluate_fused(
                                 &ref_seq,
                                 conf_bed,
                                 max_paths,
+                                squash_ploidy,
                             );
                             let c_pass_q = pass_local.into_iter().zip(c_pass_q_out).collect();
                             ChunkDualOutcomes {
@@ -1899,6 +1923,7 @@ pub fn run_benchmark(
     conf_bed: Option<&BedRegions>,
     pass_only: bool,
     max_paths: usize,
+    squash_ploidy: bool,
 ) -> Result<BenchmarkResult> {
     let query = decompose_query_variants(query_raw);
 
@@ -1927,7 +1952,15 @@ pub fn run_benchmark(
         .filter(|v| reference.has_contig(&v.chrom))
         .collect();
 
-    let passes = evaluate_fused(&truth, &query, reference, conf_bed, pass_only, max_paths)?;
+    let passes = evaluate_fused(
+        &truth,
+        &query,
+        reference,
+        conf_bed,
+        pass_only,
+        max_paths,
+        squash_ploidy,
+    )?;
 
     Ok(BenchmarkResult {
         truth,
@@ -2115,7 +2148,7 @@ mod tests {
             variant(3, 13, "A", "T", [0, 1], false), // pure FP -> None
         ];
 
-        let res = run_benchmark(truth, query, &fasta, None, true, 50_000).unwrap();
+        let res = run_benchmark(truth, query, &fasta, None, true, 50_000, false).unwrap();
         let pass = &res.passes[0];
         assert_eq!(pass.query_outcomes[0].decision, Decision::Fp);
         assert_eq!(pass.query_outcomes[0].kind, MatchKind::AlleleMatch);
@@ -2152,7 +2185,8 @@ mod tests {
             variant(2, 12, "A", "T", [0, 1], false), // PASS outside CONF -> UNK
         ];
 
-        let res = run_benchmark(truth, query, &fasta, Some(&conf_bed), false, 50_000).unwrap();
+        let res =
+            run_benchmark(truth, query, &fasta, Some(&conf_bed), false, 50_000, false).unwrap();
         assert_eq!(res.passes.len(), 2);
 
         let all = &res.passes[0];
@@ -2248,6 +2282,46 @@ mod tests {
     }
 
     #[test]
+    fn squash_ploidy_treats_gt_mismatch_as_tp_and_emits_sompy_stats_csv() {
+        let mut refs = HashMap::new();
+        refs.insert("chr1".to_owned(), b"AAACCCGGGTTTAAA".to_vec());
+        let fasta = ReferenceFasta::from_map(refs);
+
+        let truth = vec![
+            variant(0, 1, "A", "G", [0, 1], false),   // query has 1/1 -> TP under --squash-ploidy
+            variant(1, 5, "C", "CA", [0, 1], false),  // indel 0/1 vs 1/1 -> TP under --squash-ploidy
+            variant(2, 10, "T", "C", [0, 1], false),  // missed -> FN
+        ];
+        let query = vec![
+            variant(0, 1, "A", "G", [1, 1], false),
+            variant(1, 5, "C", "CA", [1, 1], false),
+            variant(2, 13, "A", "T", [0, 1], false), // pure FP SNV
+        ];
+
+        let res = run_benchmark(truth, query, &fasta, None, true, 50_000, true).unwrap();
+        let pass = &res.passes[0];
+        assert_eq!(pass.query_outcomes[0].decision, Decision::Tp);
+        assert_eq!(pass.query_outcomes[0].kind, MatchKind::AlleleMatch);
+        assert_eq!(pass.query_outcomes[1].decision, Decision::Tp);
+        assert_eq!(pass.query_outcomes[1].kind, MatchKind::AlleleMatch);
+        assert_eq!(pass.query_outcomes[2].decision, Decision::Fp);
+        assert_eq!(pass.truth_outcomes[2].decision, Decision::Fn);
+
+        let tmp = std::env::temp_dir().join("happy_eval_test_sompy.stats.csv");
+        crate::output::write_sompy_stats_csv(&tmp, &res, &fasta, None, "happy-eval --squash-ploidy")
+            .unwrap();
+        let text = std::fs::read_to_string(&tmp).unwrap();
+        let _ = std::fs::remove_file(&tmp);
+
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines.len(), 4);
+        assert!(lines[0].starts_with(",type,total.truth,total.query,tp,fp,fn,unk,ambi,recall,"));
+        assert!(lines[1].starts_with("0,indels,1,1,1,0,0,0,0,1.00000000,"));
+        assert!(lines[2].starts_with("1,SNVs,2,2,1,1,1,0,0,0.50000000,"));
+        assert!(lines[3].starts_with("2,records,3,3,2,1,1,0,0,0.66666667,"));
+    }
+
+    #[test]
     fn rtg_ga4gh_fixture_matches_decision_counts() {
         assert_ga4gh_fixture("vcfeval_ga4gh", 0);
     }
@@ -2276,9 +2350,10 @@ mod tests {
             }
         }
 
-        let fused = run_benchmark(truth.clone(), query.clone(), &fasta, None, false, 10_000)
-            .unwrap();
-        let pass_only = run_benchmark(truth, query, &fasta, None, true, 10_000).unwrap();
+        let fused =
+            run_benchmark(truth.clone(), query.clone(), &fasta, None, false, 10_000, false)
+                .unwrap();
+        let pass_only = run_benchmark(truth, query, &fasta, None, true, 10_000, false).unwrap();
 
         assert_eq!(fused.passes.len(), 2);
         assert_eq!(fused.passes[1].filter_name, "PASS");

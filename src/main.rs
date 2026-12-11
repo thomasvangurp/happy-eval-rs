@@ -17,7 +17,8 @@ use bed::{BedRegions, StratificationSet};
 use fasta::ReferenceFasta;
 use matcher::run_benchmark;
 use output::{
-    build_report, print_summary_table, write_annotated_vcf, write_extended_csv, write_summary_csv,
+    build_report, print_summary_table, write_annotated_vcf, write_extended_csv,
+    write_sompy_stats_csv, write_summary_csv,
 };
 use vcf::{RegionFilter, VcfLoadOptions, load_variants};
 
@@ -72,6 +73,15 @@ struct Cli {
     /// Decompose compound-heterozygous truth records at distinct primitive loci (like hap.py --preprocess-truth).
     #[arg(long)]
     preprocess_truth: bool,
+
+    /// Match alleles ignoring genotype/ploidy (somatic evaluation, like rtg vcfeval --squash-ploidy and som.py).
+    /// Also accepts somatic VCFs without a FORMAT/GT field (e.g. Strelka2) and writes <prefix>.stats.csv when -o is set.
+    #[arg(long)]
+    squash_ploidy: bool,
+
+    /// Also write som.py / MultiQC-compatible <prefix>.stats.csv (automatically enabled by --squash-ploidy).
+    #[arg(long)]
+    sompy_stats: bool,
 
     /// Optional sample name to extract from a multi-sample truth VCF (default: first sample).
     #[arg(long)]
@@ -143,6 +153,7 @@ fn run() -> Result<()> {
         sample_name: cli.truth_sample.as_deref(),
         sample_index: 0,
         pass_only: !cli.use_filtered_truth,
+        allow_missing_gt: cli.squash_ploidy,
     };
     let query_opts = VcfLoadOptions {
         regions: region_filters.as_deref(),
@@ -150,6 +161,7 @@ fn run() -> Result<()> {
         sample_name: cli.query_sample.as_deref(),
         sample_index: 0,
         pass_only: cli.pass_only,
+        allow_missing_gt: cli.squash_ploidy,
     };
 
     // Load truth and query VCFs concurrently.
@@ -175,6 +187,7 @@ fn run() -> Result<()> {
         conf_bed.as_ref(),
         cli.pass_only,
         cli.max_states,
+        cli.squash_ploidy,
     )?;
 
     let report = build_report(
@@ -190,6 +203,18 @@ fn run() -> Result<()> {
         let extended_path = PathBuf::from(format!("{prefix_str}.extended.csv"));
         write_summary_csv(&summary_path, &report.summary)?;
         write_extended_csv(&extended_path, &report.extended)?;
+
+        if cli.squash_ploidy || cli.sompy_stats {
+            let stats_path = PathBuf::from(format!("{prefix_str}.stats.csv"));
+            let cmd_line = std::env::args().collect::<Vec<_>>().join(" ");
+            write_sompy_stats_csv(
+                &stats_path,
+                &result,
+                &reference,
+                conf_bed.as_ref(),
+                &cmd_line,
+            )?;
+        }
 
         if cli.write_vcf {
             let vcf_path = PathBuf::from(format!("{prefix_str}.vcf.gz"));

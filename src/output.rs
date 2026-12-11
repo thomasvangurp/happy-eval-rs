@@ -1036,3 +1036,174 @@ pub fn print_summary_table(rows: &[SummaryRow]) {
         );
     }
 }
+
+/// 95% Wilson score confidence interval for binomial proportion `k / n`.
+fn wilson_ci_95(k: u64, n: u64) -> (f64, f64, f64) {
+    if n == 0 {
+        return (0.0, 0.0, 0.0);
+    }
+    let nf = n as f64;
+    let p = k as f64 / nf;
+    let z = 1.959_963_984_540_054_f64;
+    let z2 = z * z;
+    let denom = 1.0 + z2 / nf;
+    let center = (p + z2 / (2.0 * nf)) / denom;
+    let half = (z * (p * (1.0 - p) / nf + z2 / (4.0 * nf * nf)).sqrt()) / denom;
+    (p, (center - half).clamp(0.0, 1.0), (center + half).clamp(0.0, 1.0))
+}
+
+/// Write a `som.py` / MultiQC `sompy`-compatible `.stats.csv` file (`indels`,
+/// `SNVs`, and combined `records` rows) using the `PASS` evaluation pass.
+pub fn write_sompy_stats_csv(
+    path: &Path,
+    result: &BenchmarkResult,
+    reference: &ReferenceFasta,
+    conf_bed: Option<&BedRegions>,
+    cmd_line: &str,
+) -> Result<()> {
+    let pass = result
+        .passes
+        .iter()
+        .find(|p| p.filter_name == "PASS")
+        .or_else(|| result.passes.first());
+
+    let mut snv = BucketCounts::default();
+    let mut indel = BucketCounts::default();
+    if let Some(p) = pass {
+        for (v, &out) in result.truth.iter().zip(&p.truth_outcomes) {
+            match v.variant_type() {
+                VariantType::Snp => snv.add_truth(v, out),
+                VariantType::Indel => indel.add_truth(v, out),
+            }
+        }
+        for (&q_idx, &out) in p.query_indices.iter().zip(&p.query_outcomes) {
+            let v = &result.query[q_idx];
+            match v.variant_type() {
+                VariantType::Snp => snv.add_query(v, out),
+                VariantType::Indel => indel.add_query(v, out),
+            }
+        }
+    }
+
+    let allowed = (!result.evaluated_contigs.is_empty()).then_some(&result.evaluated_contigs);
+    let total_ref_size: u64 = result
+        .evaluated_contigs
+        .iter()
+        .filter_map(|c| reference.contig_length(c))
+        .sum();
+    let fp_region_size: u64 = match conf_bed {
+        Some(bed) => bed.total_size(allowed),
+        None => total_ref_size,
+    };
+
+    let version = format!("happy-eval-{}", env!("CARGO_PKG_VERSION"));
+    let mut writer =
+        csv::Writer::from_path(path).with_context(|| format!("creating {}", path.display()))?;
+    writer.write_record([
+        "",
+        "type",
+        "total.truth",
+        "total.query",
+        "tp",
+        "fp",
+        "fn",
+        "unk",
+        "ambi",
+        "recall",
+        "recall_lower",
+        "recall_upper",
+        "recall2",
+        "precision",
+        "precision_lower",
+        "precision_upper",
+        "na",
+        "ambiguous",
+        "fp.region.size",
+        "fp.rate",
+        "sompyversion",
+        "sompycmd",
+    ])?;
+
+    let combined_truth_tp = snv.truth_tp.total + indel.truth_tp.total;
+    let combined_truth_fn = snv.truth_fn.total + indel.truth_fn.total;
+    let combined_query_tp = snv.query_tp.total + indel.query_tp.total;
+    let combined_query_fp = snv.query_fp.total + indel.query_fp.total;
+    let combined_query_unk = snv.query_unk.total + indel.query_unk.total;
+
+    let rows = [
+        (
+            "indels",
+            indel.truth_tp.total,
+            indel.truth_fn.total,
+            indel.query_tp.total,
+            indel.query_fp.total,
+            indel.query_unk.total,
+        ),
+        (
+            "SNVs",
+            snv.truth_tp.total,
+            snv.truth_fn.total,
+            snv.query_tp.total,
+            snv.query_fp.total,
+            snv.query_unk.total,
+        ),
+        (
+            "records",
+            combined_truth_tp,
+            combined_truth_fn,
+            combined_query_tp,
+            combined_query_fp,
+            combined_query_unk,
+        ),
+    ];
+
+    for (idx, (label, t_tp, t_fn, q_tp, q_fp, q_unk)) in rows.into_iter().enumerate() {
+        let total_truth = t_tp + t_fn;
+        let total_query = q_tp + q_fp + q_unk;
+        let (recall, recall_lo, recall_hi) = wilson_ci_95(t_tp, total_truth);
+        let recall2 = if total_truth > 0 {
+            t_tp as f64 / total_truth as f64
+        } else {
+            0.0
+        };
+        let (precision, prec_lo, prec_hi) = wilson_ci_95(q_tp, q_tp + q_fp);
+        let na = if total_query > 0 {
+            q_unk as f64 / total_query as f64
+        } else {
+            0.0
+        };
+        let fp_rate = if fp_region_size > 0 {
+            1e6 * (q_fp as f64) / (fp_region_size as f64)
+        } else {
+            0.0
+        };
+
+        writer.write_record(&[
+            idx.to_string(),
+            label.to_owned(),
+            total_truth.to_string(),
+            total_query.to_string(),
+            t_tp.to_string(),
+            q_fp.to_string(),
+            t_fn.to_string(),
+            q_unk.to_string(),
+            "0".to_owned(),
+            format!("{recall:.8}"),
+            format!("{recall_lo:.8}"),
+            format!("{recall_hi:.8}"),
+            format!("{recall2:.8}"),
+            format!("{precision:.8}"),
+            format!("{prec_lo:.8}"),
+            format!("{prec_hi:.8}"),
+            format!("{na:.8}"),
+            "0.00000000".to_owned(),
+            fp_region_size.to_string(),
+            format!("{fp_rate:.8}"),
+            version.clone(),
+            cmd_line.to_owned(),
+        ])?;
+    }
+
+    writer.flush()?;
+    Ok(())
+}

@@ -51,7 +51,7 @@ A single static binary replacement for `hap.py` + `rtg vcfeval` — no Python 2,
 | 🚀 **47×–54× Faster** | Runs full human chr21 benchmarks in **1.09 s** using **258 MB RAM** on Linux — with zero SDF preprocessing or JVM startup. |
 | 📦 **Single Static Binary** | No Python 2, Java, Boost, or container headaches. Works identically on Linux `x86_64`, ARM64/Graviton, and macOS. |
 | 🧬 **Haplotype-Aware Matching** | Uses RTG `vcfeval` haplotype playback to resolve MNVs vs split SNPs, shifted indels, unphased hets, and spanning deletions. |
-| 📊 **Drop-In MultiQC & GA4GH** | Writes standard `.summary.csv` (verified with **MultiQC v1.35**), `.extended.csv` with GIAB stratifications, and BGZF `.vcf.gz`. |
+| 📊 **Drop-In MultiQC & GA4GH** | Writes standard `.summary.csv` (`hap.py`), `.stats.csv` (`som.py` via `--squash-ploidy` / `--sompy-stats`), `.extended.csv` with GIAB stratifications, and BGZF `.vcf.gz`. |
 
 ---
 
@@ -114,8 +114,23 @@ happy-eval \
 
 - 📄 **`<prefix>.summary.csv`** — Standard 18-column `hap.py` summary. Auto-detected by **MultiQC v1.35** with zero config.
 - 📈 **`<prefix>.extended.csv`** — Full 65-column stratified table covering GIAB subsets, Ti/Tv, and indel length buckets.
+- 🧪 **`<prefix>.stats.csv`** — `som.py` / MultiQC `sompy`-compatible somatic summary (`indels`, `SNVs`, `records` with 95% Wilson CIs), written automatically with `--squash-ploidy` (or explicitly via `--sompy-stats`).
 - 🗜️ **`<prefix>.vcf.gz`** — BGZF-compressed GA4GH annotated VCF (`TRUTH`/`QUERY`, `BD`/`BK`/`BI`/`BVT`/`BLT`, enabled with `--write-vcf`).
 - 🤖 **`--json`** — Machine-readable summary on stdout for CI checks.
+
+#### Somatic / Genotype-Agnostic Evaluation (`--squash-ploidy`)
+
+```bash
+happy-eval \
+  --truth somatic_truth.vcf.gz \
+  --query strelka_or_mutect2.vcf.gz \
+  --bed high_conf.bed \
+  --ref GRCh38.fa \
+  --squash-ploidy \
+  -o somatic_eval
+```
+
+`--squash-ploidy` matches alleles ignoring genotype/ploidy (like `rtg vcfeval --squash-ploidy` and `som.py`), accepts sites-only truth VCFs and somatic query VCFs without a `FORMAT/GT` field (e.g. Strelka2) while still excluding explicit `0/0` calls, and automatically emits `<prefix>.stats.csv` alongside `.summary.csv` and `.extended.csv`.
 
 ---
 
@@ -146,6 +161,8 @@ happy-eval \
 | `-o <PREFIX>` | `--output-prefix` | Output prefix for `.summary.csv`, `.extended.csv`, `.vcf.gz` |
 | `--pass-only` | | Evaluate only `PASS`/`.` query calls |
 | `--preprocess-truth` | | Decompose compound-het truth variants at distinct primitive loci |
+| `--squash-ploidy` | | Somatic / genotype-agnostic allele matching (accepts missing-GT somatic VCFs and writes `<prefix>.stats.csv`) |
+| `--sompy-stats` | | Write `som.py` / MultiQC-compatible `<prefix>.stats.csv` |
 | `--use-filtered-truth` | | Include non-PASS truth records |
 | `--truth-sample <NAME>` | | Sample name to select from a multi-sample truth VCF |
 | `--query-sample <NAME>` | | Sample name to select from a multi-sample query VCF |

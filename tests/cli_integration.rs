@@ -348,3 +348,75 @@ fn annotated_vcf_emits_unpaired_unphased_hetalt_as_2_1() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn cli_squash_ploidy_handles_somatic_missing_gt_and_writes_sompy_stats_csv() {
+    let dir = std::env::temp_dir().join(format!(
+        "happy_eval_squash_cli_{}",
+        std::process::id()
+    ));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+
+    let fa_path = dir.join("ref.fa");
+    fs::write(&fa_path, ">chr1\nAAACCCGGGTTTAAACCCGG\n").unwrap();
+
+    // Sites-only somatic truth VCF (no sample columns)
+    let truth_vcf = dir.join("truth.vcf");
+    fs::write(
+        &truth_vcf,
+        concat!(
+            "##fileformat=VCFv4.2\n",
+            "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n",
+            "chr1\t2\t.\tA\tG\t.\tPASS\t.\n",
+            "chr1\t6\t.\tC\tCA\t.\tPASS\t.\n",
+            "chr1\t11\t.\tT\tC\t.\tPASS\t.\n",
+        ),
+    )
+    .unwrap();
+
+    // Strelka2-style somatic query VCF (no GT field on SNV, 1/1 on indel, 0/0 ignored, plus 1 FP)
+    let query_vcf = dir.join("query.vcf");
+    fs::write(
+        &query_vcf,
+        concat!(
+            "##fileformat=VCFv4.2\n",
+            "##FORMAT=<ID=DP,Number=1,Type=Integer,Description=\"Depth\">\n",
+            "##FORMAT=<ID=GT,Number=1,Type=String,Description=\"Genotype\">\n",
+            "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tTUMOR\n",
+            "chr1\t2\t.\tA\tG\t.\tPASS\t.\tDP\t55\n",
+            "chr1\t6\t.\tC\tCA\t.\tPASS\t.\tGT:DP\t1/1:40\n",
+            "chr1\t11\t.\tT\tC\t.\tPASS\t.\tGT:DP\t0/0:60\n",
+            "chr1\t14\t.\tA\tT\t.\tPASS\t.\tDP\t35\n",
+        ),
+    )
+    .unwrap();
+
+    let out_prefix = dir.join("somatic_out");
+    let status = Command::new(env!("CARGO_BIN_EXE_happy-eval"))
+        .args([
+            "--truth",
+            truth_vcf.to_str().unwrap(),
+            "--query",
+            query_vcf.to_str().unwrap(),
+            "--ref",
+            fa_path.to_str().unwrap(),
+            "--squash-ploidy",
+            "-o",
+            out_prefix.to_str().unwrap(),
+            "--quiet",
+        ])
+        .status()
+        .unwrap();
+    assert!(status.success());
+
+    let stats_csv = fs::read_to_string(dir.join("somatic_out.stats.csv")).unwrap();
+    let lines: Vec<&str> = stats_csv.lines().collect();
+    assert_eq!(lines.len(), 4);
+    assert!(lines[0].starts_with(",type,total.truth,total.query,tp,fp,fn,unk,ambi,recall,"));
+    assert!(lines[1].starts_with("0,indels,1,1,1,0,0,0,0,1.00000000,"));
+    assert!(lines[2].starts_with("1,SNVs,2,2,1,1,1,0,0,0.50000000,"));
+    assert!(lines[3].starts_with("2,records,3,3,2,1,1,0,0,0.66666667,"));
+
+    let _ = fs::remove_dir_all(&dir);
+}

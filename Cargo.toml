@@ -1,6 +1,6 @@
 [package]
 name = "happy-eval"
-version = "0.2.5"
+version = "0.2.6"
 edition = "2024"
 description = "Fast, dependency-free Rust replacement for hap.py and rtg vcfeval variant benchmarking"
 license = "MIT"

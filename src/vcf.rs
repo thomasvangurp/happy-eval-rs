@@ -321,45 +321,67 @@ pub struct VcfLoadOptions<'a> {
     pub sample_name: Option<&'a str>,
     pub sample_index: usize,
     pub pass_only: bool,
+    /// When true (used with `--squash-ploidy`), sites-only VCFs or somatic VCFs
+    /// lacking a `GT` FORMAT field (e.g. Strelka2) or carrying `./.` are
+    /// synthesized as carrier calls from their ALT allele(s), while explicit
+    /// `0/0` hom-ref calls are still excluded.
+    pub allow_missing_gt: bool,
+}
+
+enum GenotypeStatus {
+    Called([usize; 2], bool),
+    HomRef,
+    Missing,
 }
 
 fn extract_genotype(
     record: &vcf::Record,
     header: &vcf::Header,
     sample_idx: usize,
-) -> Option<([usize; 2], bool)> {
-    let sample = record.samples().get_index(sample_idx)?;
-    let value = sample.get(header, key::GENOTYPE)?.ok()??;
+) -> GenotypeStatus {
+    let Some(sample) = record.samples().get_index(sample_idx) else {
+        return GenotypeStatus::Missing;
+    };
+    let Some(Ok(Some(value))) = sample.get(header, key::GENOTYPE) else {
+        return GenotypeStatus::Missing;
+    };
     let Value::Genotype(gt) = value else {
-        return None;
+        return GenotypeStatus::Missing;
     };
 
     let mut alleles: Vec<(Option<usize>, Phasing)> = Vec::with_capacity(2);
     for entry in gt.iter() {
-        alleles.push(entry.ok()?);
+        let Ok(a) = entry else {
+            return GenotypeStatus::Missing;
+        };
+        alleles.push(a);
     }
 
     match alleles.as_slice() {
         // Haploid call (e.g. "1" on chrX/chrY) -> homozygous [a, a]
         [(Some(a), _)] => {
             if *a == 0 {
-                None
+                GenotypeStatus::HomRef
             } else {
-                Some(([*a, *a], false))
+                GenotypeStatus::Called([*a, *a], false)
             }
         }
-        // Diploid call (including half-calls like "./1" or "1/.")
+        [(None, _)] => GenotypeStatus::Missing,
+        // Diploid / polyploid call (including half-calls like "./1" or "1/.")
         [(first, _), (second, second_phasing), ..] => {
+            if first.is_none() && second.is_none() {
+                return GenotypeStatus::Missing;
+            }
             let a = first.unwrap_or(0);
             let b = second.unwrap_or(0);
             if a == 0 && b == 0 {
-                None
+                GenotypeStatus::HomRef
             } else {
                 let phased = matches!(second_phasing, Phasing::Phased);
-                Some(([a, b], phased))
+                GenotypeStatus::Called([a, b], phased)
             }
         }
-        _ => None,
+        _ => GenotypeStatus::Missing,
     }
 }
 
@@ -500,10 +522,6 @@ pub fn load_variants(path: &Path, opts: &VcfLoadOptions<'_>) -> Result<Vec<Varia
             continue;
         }
 
-        let Some((gt, phased)) = extract_genotype(&record, &header, sample_idx) else {
-            continue;
-        };
-
         let mut alternates = Vec::new();
         for alt_res in record.alternate_bases().iter() {
             if let Some(alt) =
@@ -515,6 +533,28 @@ pub fn load_variants(path: &Path, opts: &VcfLoadOptions<'_>) -> Result<Vec<Varia
         if alternates.is_empty() {
             continue;
         }
+
+        let (gt, phased) = match extract_genotype(&record, &header, sample_idx) {
+            GenotypeStatus::Called(gt, phased) => (gt, phased),
+            GenotypeStatus::HomRef => continue,
+            GenotypeStatus::Missing => {
+                if !opts.allow_missing_gt {
+                    continue;
+                }
+                let valid_indices: Vec<usize> = alternates
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(idx, a)| {
+                        (a.as_slice() != b"*" && !a.starts_with(b"<")).then_some(idx + 1)
+                    })
+                    .collect();
+                match valid_indices.as_slice() {
+                    [] => continue,
+                    [first] => ([0, *first], false),
+                    [first, second, ..] => ([*first, *second], false),
+                }
+            }
+        };
 
         let any_called_symbolic = gt.iter().any(|&idx| {
             idx > 0
@@ -681,5 +721,73 @@ mod tests {
         );
         assert_eq!(mk("AT", "A").subtype(), VariantSubtype::D1_5);
         assert_eq!(mk("ATG", "ACCAA").subtype(), VariantSubtype::C1_5);
+    }
+
+    #[test]
+    fn allow_missing_gt_loads_strelka_and_sites_only_somatic_vcfs_while_skipping_homref() {
+        let dir = std::env::temp_dir().join(format!(
+            "happy_eval_somatic_vcf_test_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::create_dir_all(&dir);
+
+        // Strelka2-like somatic VCF (FORMAT has DP/AU/TU, NO GT) + explicit 0/0 row
+        let strelka_path = dir.join("strelka.vcf");
+        let strelka_vcf = concat!(
+            "##fileformat=VCFv4.2\n",
+            "##FORMAT=<ID=DP,Number=1,Type=Integer,Description=\"Read depth\">\n",
+            "##FORMAT=<ID=GT,Number=1,Type=String,Description=\"Genotype\">\n",
+            "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tTUMOR\n",
+            "chr1\t10\t.\tA\tG\t.\tPASS\t.\tDP\t42\n",
+            "chr1\t20\t.\tC\tCA\t.\tPASS\t.\tGT:DP\t./.:30\n",
+            "chr1\t30\t.\tG\tT\t.\tPASS\t.\tGT:DP\t0/0:50\n",
+        );
+        std::fs::File::create(&strelka_path)
+            .unwrap()
+            .write_all(strelka_vcf.as_bytes())
+            .unwrap();
+
+        // Default diploid mode skips missing GT
+        let diploid = load_variants(&strelka_path, &VcfLoadOptions::default()).unwrap();
+        assert_eq!(diploid.len(), 0);
+
+        // --squash-ploidy mode loads Strelka2 (no GT) + ./. while still skipping 0/0
+        let somatic = load_variants(
+            &strelka_path,
+            &VcfLoadOptions {
+                allow_missing_gt: true,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(somatic.len(), 2);
+        assert_eq!(somatic[0].start, 9);
+        assert_eq!(somatic[0].gt, [0, 1]);
+        assert_eq!(somatic[1].start, 19);
+        assert_eq!(somatic[1].gt, [0, 1]);
+
+        // Sites-only somatic truth VCF (8 columns, zero sample columns)
+        let sites_path = dir.join("sites_only.vcf");
+        let sites_vcf = concat!(
+            "##fileformat=VCFv4.2\n",
+            "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n",
+            "chr1\t10\t.\tA\tG\t.\tPASS\t.\n",
+        );
+        std::fs::File::create(&sites_path)
+            .unwrap()
+            .write_all(sites_vcf.as_bytes())
+            .unwrap();
+        let sites = load_variants(
+            &sites_path,
+            &VcfLoadOptions {
+                allow_missing_gt: true,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(sites.len(), 1);
+        assert_eq!(sites[0].gt, [0, 1]);
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
