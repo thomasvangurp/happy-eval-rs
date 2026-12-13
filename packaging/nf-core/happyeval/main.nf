@@ -9,8 +9,8 @@ process HAPPYEVAL {
 
     conda "${moduleDir}/environment.yml"
     container "${ workflow.containerEngine in ['singularity', 'apptainer'] && !task.ext.singularity_pull_docker_container ?
-        'docker://ghcr.io/thomasvangurp/happy-eval:0.2.5' :
-        'ghcr.io/thomasvangurp/happy-eval:0.2.5' }"
+        'docker://ghcr.io/thomasvangurp/happy-eval:0.2.6' :
+        'ghcr.io/thomasvangurp/happy-eval:0.2.6' }"
 
     input:
     tuple val(meta), path(query_vcf), path(truth_vcf), path(regions_bed)
@@ -23,6 +23,7 @@ process HAPPYEVAL {
     output:
     tuple val(meta), path('*.summary.csv')  , emit: summary_csv
     tuple val(meta), path('*.extended.csv') , emit: extended_csv
+    tuple val(meta), path('*.stats.csv')    , emit: stats_csv, optional: true
     tuple val(meta), path('*.vcf.gz')       , emit: vcf, optional: true
     tuple val("${task.process}"), val('happy-eval'), eval("happy-eval --version | sed 's/happy-eval //'"), topic: versions, emit: versions_happyeval
 
