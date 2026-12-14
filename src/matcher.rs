@@ -775,7 +775,9 @@ fn enumerate_states(
             self.states
                 .entry((first, second))
                 .and_modify(|old| {
-                    if state.included > old.included {
+                    if state.included > old.included
+                        || (state.included == old.included && state.selected < old.selected)
+                    {
                         *old = state.clone();
                     }
                 })
@@ -921,7 +923,15 @@ fn match_cluster(
         let replace = best.is_none_or(|(old_truth, old_query)| {
             let old_score = old_truth.included + old_query.included;
             let old_delta = old_truth.included.abs_diff(old_query.included);
-            score > old_score || (score == old_score && delta < old_delta)
+            // Equal included counts and imbalance can still assign different
+            // TP records to variant classes. Resolve remaining ties
+            // deterministically, independent of HashMap's randomized traversal.
+            score > old_score
+                || (score == old_score && delta < old_delta)
+                || (score == old_score
+                    && delta == old_delta
+                    && (&truth_state.selected, &query_state.selected)
+                        < (&old_truth.selected, &old_query.selected))
         });
         if replace {
             best = Some((truth_state, query_state));
@@ -2413,5 +2423,49 @@ mod tests {
     #[test]
     fn rtg_ga4gh2_fixture_matches_decision_counts() {
         assert_ga4gh_fixture("vcfeval_ga4gh2", 1);
+    }
+
+    #[test]
+    fn match_cluster_is_deterministic_across_tied_haplotypes() {
+        // Two overlapping homozygous edits at the same locus cannot both be
+        // applied simultaneously, yielding two distinct HaplotypePairs with
+        // identical (score=2, delta=0). Without deterministic tie-breaking,
+        // HashMap randomized traversal order picks randomly between them.
+        let reference = b"ACGTACGTACGTACGT";
+        let truth = vec![
+            variant(0, 4, "A", "G", [1, 1], false),
+            variant(1, 4, "AC", "T", [1, 1], false),
+        ];
+        let query = truth.clone();
+        let clusters = make_clusters(&truth, &query, 50);
+        assert_eq!(clusters.len(), 1);
+
+        for squash_ploidy in [false, true] {
+            let mut expected: Option<(Vec<bool>, Vec<bool>)> = None;
+            for _ in 0..100 {
+                let mut truth_tp = vec![false; truth.len()];
+                let mut query_tp = vec![false; query.len()];
+                match_cluster(
+                    &clusters[0],
+                    &truth,
+                    &query,
+                    reference,
+                    100_000,
+                    squash_ploidy,
+                    &mut truth_tp,
+                    &mut query_tp,
+                );
+                assert_eq!(truth_tp.iter().filter(|v| **v).count(), 1);
+                assert_eq!(query_tp.iter().filter(|v| **v).count(), 1);
+                if let Some((ref exp_t, ref exp_q)) = expected {
+                    assert_eq!(&truth_tp, exp_t);
+                    assert_eq!(&query_tp, exp_q);
+                } else {
+                    expected = Some((truth_tp, query_tp));
+                }
+            }
+            // Lexicographically smallest `selected` among ([true, false], [false, true]) is [false, true].
+            assert_eq!(expected.unwrap(), (vec![false, true], vec![false, true]));
+        }
     }
 }
