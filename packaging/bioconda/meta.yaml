@@ -1,6 +1,6 @@
 {% set name = "happy-eval" %}
-{% set version = "0.2.6" %}
-{% set sha256 = "005c759255858f64bfa60a5e34d9f8bee2765d8b87ff8034e6c0fbf76dd74dc7" %}
+{% set version = "0.2.7" %}
+{% set sha256 = "fdded20030c1ea4d99d263795ce9b0ee12e23c48d1718f2d2d969c57b0561876" %}
 
 package:
   name: {{ name }}
